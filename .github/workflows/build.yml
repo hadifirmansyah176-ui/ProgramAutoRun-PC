@@ -1,4 +1,4 @@
-name: Build ProgramAutoRun EXE
+name: Build ProgramAutoRun EXE & Animated Installer
 
 on:
   push:
@@ -23,12 +23,24 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller
 
-      - name: Build EXE
+      - name: Build ProgramAutoRun.exe
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name "ProgramAutoRun" program_auto_run.py
+          pyinstaller --noconfirm --onefile --windowed --icon="assets/app_icon.ico" --name "ProgramAutoRun" program_auto_run.py
 
-      - name: Upload EXE Artifact
+      - name: Build Animated Setup Installer (EXE)
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --icon="assets/app_icon.ico" --add-data "dist/ProgramAutoRun.exe;." --name "ProgramAutoRun-AnimatedSetup-v3.4" animated_installer.py
+
+      - name: Install Inno Setup & Build Classic Setup (Optional)
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ProgramAutoRun-Windows-EXE
-          path: dist/ProgramAutoRun.exe
+          name: ProgramAutoRun-v3.4-FullPackage
+          path: |
+            dist/ProgramAutoRun.exe
+            dist/ProgramAutoRun-AnimatedSetup-v3.4.exe
+            installer_out/ProgramAutoRun-Setup-v3.4.exe
