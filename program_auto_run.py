@@ -29,14 +29,15 @@ class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         admin_tag = " [ADMIN]" if is_admin() else ""
-        self.root.title(f"PROGRAM AUTO RUN v3.4{admin_tag}")
+        self.root.title(f"PROGRAM AUTO RUN v3.6{admin_tag}")
         self.root.geometry("720x520")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
-        self.entries = []      # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
-        self.entry_vars = []   # Referensi BooleanVar Tab 1
-        self.entry_rows = []   # Referensi widget baris Tab 1
+        self.entries = []          # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
+        self.entry_vars = []       # Referensi BooleanVar enabled Tab 1
+        self.entry_del_vars = []   # Referensi BooleanVar hapus Tab 1
+        self.entry_rows = []       # Referensi widget baris Tab 1
         self.sys_entries = []  # Daftar entri HKCU & HKLM Run
         self.sys_vars = []     # Referensi BooleanVar Tab 2
         self.sys_rows = []     # Referensi widget baris Tab 2
@@ -268,7 +269,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 3.4 - Windows Auto-Start Manager",
+            text="Versi 3.6 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -280,7 +281,7 @@ class ProgramAutoRunApp:
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
             r"Metode    : HKCU & HKLM \...\CurrentVersion\Run",
-            "Fitur Baru: Hapus ceklis langsung & Animated Installer",
+            "Fitur Baru: Sinkronisasi hapus dua arah Tab 1 <-> Tab 2",
         ]
         for line in lines:
             tk.Label(
@@ -302,10 +303,15 @@ class ProgramAutoRunApp:
 
     # ==================== LOGIKA TAB 1 ====================
     def _load_config(self):
-        if not os.path.exists(CONFIG_FILE):
+        target = None
+        for cfg_path in self._config_paths():
+            if os.path.exists(cfg_path):
+                target = cfg_path
+                break
+        if not target:
             return
         try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            with open(target, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, list):
                 self.entries = [
@@ -320,9 +326,29 @@ class ProgramAutoRunApp:
         except Exception as exc:
             messagebox.showwarning("Peringatan", f"Gagal memuat konfigurasi: {exc}")
 
+    def _config_paths(self):
+        paths = [CONFIG_FILE]
+        fallback_dir = os.path.join(
+            os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+            "ProgramAutoRun",
+        )
+        fallback_file = os.path.join(fallback_dir, "autorun_config.json")
+        if os.path.normcase(fallback_file) != os.path.normcase(CONFIG_FILE):
+            paths.append(fallback_file)
+        return paths
+
     def _save_config(self):
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(self.entries, f, indent=2, ensure_ascii=False)
+        last_err = None
+        for cfg_path in self._config_paths():
+            try:
+                os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+                with open(cfg_path, "w", encoding="utf-8") as f:
+                    json.dump(self.entries, f, indent=2, ensure_ascii=False)
+                return
+            except Exception as exc:
+                last_err = exc
+        if last_err:
+            raise last_err
 
     def _update_row_colors(self):
         for i, widgets in enumerate(self.entry_rows):
@@ -340,6 +366,7 @@ class ProgramAutoRunApp:
         for widget in self.rows_frame.winfo_children():
             widget.destroy()
         self.entry_vars = []
+        self.entry_del_vars = []
         self.entry_rows = []
 
         if not self.entries:
@@ -361,7 +388,9 @@ class ProgramAutoRunApp:
             row.pack(fill="x", padx=4, pady=2)
 
             var = tk.BooleanVar(value=bool(item.get("enabled", True)))
+            del_var = tk.BooleanVar(value=False)
             self.entry_vars.append(var)
+            self.entry_del_vars.append(del_var)
 
             chk = tk.Checkbutton(
                 row,
@@ -370,7 +399,19 @@ class ProgramAutoRunApp:
                 activebackground=row_bg,
                 command=lambda i=idx, v=var: self._toggle_item(i, v.get()),
             )
-            chk.pack(side="left", padx=(6, 4))
+            chk.pack(side="left", padx=(6, 2))
+
+            chk_del = tk.Checkbutton(
+                row,
+                text="Hapus",
+                variable=del_var,
+                bg=row_bg,
+                activebackground=row_bg,
+                fg="#b91c1c",
+                font=("Segoe UI", 8, "bold"),
+                command=lambda i=idx: self._select_row(i),
+            )
+            chk_del.pack(side="left", padx=(0, 6))
 
             title = item["name"] or os.path.basename(item["path"])
             text_frame = tk.Frame(row, bg=row_bg)
@@ -396,7 +437,7 @@ class ProgramAutoRunApp:
             )
             lbl_path.pack(fill="x")
 
-            self.entry_rows.append((row, chk, text_frame, lbl_name, lbl_path))
+            self.entry_rows.append((row, chk, chk_del, text_frame, lbl_name, lbl_path))
             for w in (row, text_frame, lbl_name, lbl_path):
                 w.bind("<Button-1>", lambda e, i=idx: self._select_row(i))
 
@@ -464,27 +505,32 @@ class ProgramAutoRunApp:
             messagebox.showerror("Error", f"Gagal menerapkan auto-run: {exc}")
 
     def on_delete(self):
-        # Sinkronkan langsung dari BooleanVar agar tidak perlu uncheck/recheck
+        # Sinkronkan status enabled dari checkbox kiri
         for i, var in enumerate(self.entry_vars):
-            self.entries[i]["enabled"] = bool(var.get())
+            if i < len(self.entries):
+                self.entries[i]["enabled"] = bool(var.get())
 
-        checked_indices = [i for i, item in enumerate(self.entries) if item.get("enabled")]
-        if checked_indices:
-            targets = [self.entries[i] for i in checked_indices]
+        del_indices = [i for i, v in enumerate(self.entry_del_vars) if bool(v.get())]
+        if del_indices:
+            targets = [self.entries[i] for i in del_indices if i < len(self.entries)]
             daftar = "\n".join(f"- {t['name']}" for t in targets[:10])
             if len(targets) > 10:
                 daftar += f"\n...dan {len(targets) - 10} lainnya"
-            if not messagebox.askyesno("Konfirmasi Hapus", f"Hapus {len(targets)} program yang dicentang?\n\n{daftar}"):
+            if not messagebox.askyesno("Konfirmasi Hapus", f"Hapus {len(targets)} program yang dicentang Hapus?\n\n{daftar}"):
                 return
-            self.entries = [item for i, item in enumerate(self.entries) if i not in checked_indices]
+            del_set = set(del_indices)
+            self.entries = [item for i, item in enumerate(self.entries) if i not in del_set]
             self.selected_index = None
             label = f"{len(targets)} program"
         elif self.selected_index is not None and 0 <= self.selected_index < len(self.entries):
-            removed = self.entries.pop(self.selected_index)
+            removed = self.entries[self.selected_index]
+            if not messagebox.askyesno("Konfirmasi Hapus", f"Hapus '{removed['name']}' dari Daftar Auto Run dan Registry?"):
+                return
+            self.entries.pop(self.selected_index)
             self.selected_index = None
             label = f"'{removed['name']}'"
         else:
-            messagebox.showwarning("Pilih Item", "Centang atau klik salah satu program terlebih dahulu.")
+            messagebox.showwarning("Pilih Item", "Klik baris program atau centang 'Hapus' terlebih dahulu.")
             return
 
         try:
@@ -493,9 +539,9 @@ class ProgramAutoRunApp:
             self._render_rows()
             self._load_system_startup()
             self._render_sys_rows()
-            messagebox.showinfo("Dihapus", f"{label} dihapus dari daftar dan auto-run.")
+            messagebox.showinfo("Dihapus", f"{label} berhasil dihapus dari daftar dan Registry.")
         except Exception as exc:
-            messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
+            messagebox.showerror("Error", f"Gagal menghapus: {exc}")
 
     # ==================== LOGIKA TAB 2 (STARTUP HKCU + HKLM) ====================
     def _load_system_startup(self):
@@ -646,6 +692,35 @@ class ProgramAutoRunApp:
         self._update_sys_row_colors()
 
     def on_refresh_sys(self):
+        # Sinkronisasi hapus dua arah: jika entri dihapus di Tab 2, hapus juga yang cocok di Tab 1
+        if deleted_names:
+            deleted_cmds = {
+                os.path.normcase(os.path.normpath(t["cmd"].strip().strip('"')))
+                for t in targets
+                if any(dn.endswith(t["name"]) and dn.startswith(f"[{t['hive_name']}]") for dn in deleted_names)
+            }
+            deleted_raw_names = {
+                t["name"]
+                for t in targets
+                if any(dn.endswith(t["name"]) and dn.startswith(f"[{t['hive_name']}]") for dn in deleted_names)
+            }
+            new_entries = []
+            for idx, item in enumerate(self.entries):
+                item_path_norm = os.path.normcase(os.path.normpath(item["path"].strip().strip('"')))
+                val_name = self._reg_value_name(idx, item["path"])
+                if item_path_norm in deleted_cmds or val_name in deleted_raw_names:
+                    continue
+                new_entries.append(item)
+            if len(new_entries) != len(self.entries):
+                self.entries = new_entries
+                self.selected_index = None
+                try:
+                    self._save_config()
+                    self._sync_registry()
+                except Exception:
+                    pass
+                self._render_rows()
+
         self.sys_selected_index = None
         self._load_system_startup()
         self._render_sys_rows()

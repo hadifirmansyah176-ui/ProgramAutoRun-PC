@@ -1,6 +1,6 @@
-; Script Inno Setup untuk PROGRAM AUTO RUN v3.4
+; Script Inno Setup untuk PROGRAM AUTO RUN v3.6
 #define MyAppName "PROGRAM AUTO RUN"
-#define MyAppVersion "3.4"
+#define MyAppVersion "3.6"
 #define MyAppPublisher "by.Anonim / Abang R"
 #define MyAppExeName "ProgramAutoRun.exe"
 
@@ -12,7 +12,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={commonpf32}\ProgramAutoRun
 DefaultGroupName={#MyAppName}
 OutputDir=installer_out
-OutputBaseFilename=ProgramAutoRun-Setup-v3.4
+OutputBaseFilename=ProgramAutoRun-Setup-v3.6
 SetupIconFile=assets\app_icon.ico
 WizardImageFile=assets\wizard_banner.bmp
 WizardSmallImageFile=assets\wizard_small.bmp

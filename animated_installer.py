@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox
 import ctypes
 
 APP_NAME = "PROGRAM AUTO RUN"
-APP_VERSION = "v3.4"
+APP_VERSION = "v3.6"
 EXE_NAME = "ProgramAutoRun.exe"
 DEFAULT_INSTALL_DIR = r"C:\Program Files (x86)\ProgramAutoRun"
 
