@@ -29,13 +29,17 @@ class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         admin_tag = " [ADMIN]" if is_admin() else ""
-        self.root.title(f"PROGRAM AUTO RUN v3.3{admin_tag}")
+        self.root.title(f"PROGRAM AUTO RUN v3.4{admin_tag}")
         self.root.geometry("720x520")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
-        self.entries = []  # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
+        self.entries = []      # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
+        self.entry_vars = []   # Referensi BooleanVar Tab 1
+        self.entry_rows = []   # Referensi widget baris Tab 1
         self.sys_entries = []  # Daftar entri HKCU & HKLM Run
+        self.sys_vars = []     # Referensi BooleanVar Tab 2
+        self.sys_rows = []     # Referensi widget baris Tab 2
         self.selected_index = None
         self.sys_selected_index = None
 
@@ -264,7 +268,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 3.3 - Windows Auto-Start Manager",
+            text="Versi 3.4 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -276,7 +280,7 @@ class ProgramAutoRunApp:
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
             r"Metode    : HKCU & HKLM \...\CurrentVersion\Run",
-            "Fitur Baru: Deteksi HKCU + HKLM & cek hak Admin",
+            "Fitur Baru: Hapus ceklis langsung & Animated Installer",
         ]
         for line in lines:
             tk.Label(
@@ -320,9 +324,23 @@ class ProgramAutoRunApp:
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(self.entries, f, indent=2, ensure_ascii=False)
 
+    def _update_row_colors(self):
+        for i, widgets in enumerate(self.entry_rows):
+            bg = "#dbeafe" if i == self.selected_index else "white"
+            for w in widgets:
+                try:
+                    if isinstance(w, tk.Checkbutton):
+                        w.configure(bg=bg, activebackground=bg)
+                    else:
+                        w.configure(bg=bg)
+                except tk.TclError:
+                    pass
+
     def _render_rows(self):
         for widget in self.rows_frame.winfo_children():
             widget.destroy()
+        self.entry_vars = []
+        self.entry_rows = []
 
         if not self.entries:
             tk.Label(
@@ -342,7 +360,9 @@ class ProgramAutoRunApp:
             row = tk.Frame(self.rows_frame, bg=row_bg, pady=5)
             row.pack(fill="x", padx=4, pady=2)
 
-            var = tk.BooleanVar(value=item["enabled"])
+            var = tk.BooleanVar(value=bool(item.get("enabled", True)))
+            self.entry_vars.append(var)
+
             chk = tk.Checkbutton(
                 row,
                 variable=var,
@@ -376,17 +396,18 @@ class ProgramAutoRunApp:
             )
             lbl_path.pack(fill="x")
 
+            self.entry_rows.append((row, chk, text_frame, lbl_name, lbl_path))
             for w in (row, text_frame, lbl_name, lbl_path):
                 w.bind("<Button-1>", lambda e, i=idx: self._select_row(i))
 
     def _select_row(self, idx: int):
         self.selected_index = idx
-        self._render_rows()
+        self._update_row_colors()
 
     def _toggle_item(self, idx: int, enabled: bool):
-        self.entries[idx]["enabled"] = enabled
+        self.entries[idx]["enabled"] = bool(enabled)
         self.selected_index = idx
-        self._render_rows()
+        self._update_row_colors()
 
     def _reg_value_name(self, idx: int, path: str) -> str:
         base = os.path.splitext(os.path.basename(path))[0]
@@ -429,6 +450,8 @@ class ProgramAutoRunApp:
 
     def on_apply(self):
         try:
+            for i, var in enumerate(self.entry_vars):
+                self.entries[i]["enabled"] = bool(var.get())
             self._save_config()
             self._sync_registry()
             self._load_system_startup()
@@ -441,19 +464,36 @@ class ProgramAutoRunApp:
             messagebox.showerror("Error", f"Gagal menerapkan auto-run: {exc}")
 
     def on_delete(self):
-        if self.selected_index is None or not (0 <= self.selected_index < len(self.entries)):
-            messagebox.showwarning("Pilih Item", "Klik salah satu program di daftar terlebih dahulu.")
+        # Sinkronkan langsung dari BooleanVar agar tidak perlu uncheck/recheck
+        for i, var in enumerate(self.entry_vars):
+            self.entries[i]["enabled"] = bool(var.get())
+
+        checked_indices = [i for i, item in enumerate(self.entries) if item.get("enabled")]
+        if checked_indices:
+            targets = [self.entries[i] for i in checked_indices]
+            daftar = "\n".join(f"- {t['name']}" for t in targets[:10])
+            if len(targets) > 10:
+                daftar += f"\n...dan {len(targets) - 10} lainnya"
+            if not messagebox.askyesno("Konfirmasi Hapus", f"Hapus {len(targets)} program yang dicentang?\n\n{daftar}"):
+                return
+            self.entries = [item for i, item in enumerate(self.entries) if i not in checked_indices]
+            self.selected_index = None
+            label = f"{len(targets)} program"
+        elif self.selected_index is not None and 0 <= self.selected_index < len(self.entries):
+            removed = self.entries.pop(self.selected_index)
+            self.selected_index = None
+            label = f"'{removed['name']}'"
+        else:
+            messagebox.showwarning("Pilih Item", "Centang atau klik salah satu program terlebih dahulu.")
             return
 
-        removed = self.entries.pop(self.selected_index)
-        self.selected_index = None
         try:
             self._save_config()
             self._sync_registry()
             self._render_rows()
             self._load_system_startup()
             self._render_sys_rows()
-            messagebox.showinfo("Dihapus", f"'{removed['name']}' dihapus dari daftar dan auto-run.")
+            messagebox.showinfo("Dihapus", f"{label} dihapus dari daftar dan auto-run.")
         except Exception as exc:
             messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
 
@@ -498,9 +538,7 @@ class ProgramAutoRunApp:
                                 "flag": flag,
                                 "checked": prev_checked.get(uid, False),
                             })
-                except FileNotFoundError:
-                    continue
-                except PermissionError:
+                except (FileNotFoundError, PermissionError):
                     continue
                 except Exception as exc:
                     messagebox.showwarning(
@@ -508,9 +546,25 @@ class ProgramAutoRunApp:
                         f"Gagal membaca {hive_name}\\...\\Run: {exc}",
                     )
 
+    def _update_sys_row_colors(self):
+        for i, widgets in enumerate(self.sys_rows):
+            is_checked = bool(self.sys_entries[i].get("checked", False))
+            is_selected = i == self.sys_selected_index
+            bg = "#fee2e2" if (is_checked or is_selected) else "white"
+            for w in widgets:
+                try:
+                    if isinstance(w, tk.Checkbutton):
+                        w.configure(bg=bg, activebackground=bg)
+                    else:
+                        w.configure(bg=bg)
+                except tk.TclError:
+                    pass
+
     def _render_sys_rows(self):
         for widget in self.sys_rows_frame.winfo_children():
             widget.destroy()
+        self.sys_vars = []
+        self.sys_rows = []
 
         if not self.sys_entries:
             tk.Label(
@@ -532,6 +586,8 @@ class ProgramAutoRunApp:
             row.pack(fill="x", padx=4, pady=2)
 
             var = tk.BooleanVar(value=is_checked)
+            self.sys_vars.append(var)
+
             chk = tk.Checkbutton(
                 row,
                 variable=var,
@@ -565,26 +621,29 @@ class ProgramAutoRunApp:
             )
             lbl_cmd.pack(fill="x")
 
+            self.sys_rows.append((row, chk, text_frame, lbl_name, lbl_cmd))
             for w in (row, text_frame, lbl_name, lbl_cmd):
                 w.bind("<Button-1>", lambda e, i=idx: self._select_sys_row(i))
 
     def _select_sys_row(self, idx: int):
         self.sys_selected_index = idx
-        self._render_sys_rows()
+        self._update_sys_row_colors()
 
     def _toggle_sys_item(self, idx: int, checked: bool):
-        self.sys_entries[idx]["checked"] = checked
+        self.sys_entries[idx]["checked"] = bool(checked)
         self.sys_selected_index = idx
-        self._render_sys_rows()
+        self._update_sys_row_colors()
 
     def on_select_all_sys(self):
         if not self.sys_entries:
             return
-        all_checked = all(item.get("checked", False) for item in self.sys_entries)
+        all_checked = all(bool(v.get()) for v in self.sys_vars) if self.sys_vars else False
         new_state = not all_checked
-        for item in self.sys_entries:
+        for i, item in enumerate(self.sys_entries):
             item["checked"] = new_state
-        self._render_sys_rows()
+            if i < len(self.sys_vars):
+                self.sys_vars[i].set(new_state)
+        self._update_sys_row_colors()
 
     def on_refresh_sys(self):
         self.sys_selected_index = None
@@ -592,6 +651,10 @@ class ProgramAutoRunApp:
         self._render_sys_rows()
 
     def on_delete_checked_sys(self):
+        # Sinkronkan langsung dari BooleanVar agar tidak perlu uncheck/recheck
+        for i, var in enumerate(self.sys_vars):
+            self.sys_entries[i]["checked"] = bool(var.get())
+
         targets = [item for item in self.sys_entries if item.get("checked", False)]
         if not targets:
             messagebox.showwarning(

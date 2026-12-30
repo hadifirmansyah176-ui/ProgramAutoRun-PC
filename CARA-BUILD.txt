@@ -1,8 +1,11 @@
-PROGRAM AUTO RUN (Paket Build EXE - v3.3 Clean)
-===============================================
+PROGRAM AUTO RUN v3.4 (Full Package + Animated Installer)
+========================================================
 
-Pembaruan v3.3:
-- Tab kedua kini menampilkan startup dari HKCU dan HKLM (SecurityHealth, IgfxTray, HotKeysCmds, Persistence, dll. akan terdeteksi).
-- Menambahkan indikator mode "Administrator" / "Standard User" di pojok kanan atas.
-- Menangkap PermissionError saat mencoba menghapus entri HKLM tanpa hak Administrator.
-- Tetap dilengkapi checklist hapus massal, tombol Select All, Delete Checked, About di atas Close, dan posisi About di tengah.
+Pembaruan v3.4:
+1. Perbaikan bug ceklist Tab 1 & Tab 2:
+   - Menggunakan referensi BooleanVar langsung agar klik centang langsung terbaca saat menekan Delete / Delete Checked (tanpa perlu uncheck & recheck).
+   - Warna baris diperbarui secara langsung tanpa merender ulang seluruh widget saat mencentang.
+2. Animated Installer (`ProgramAutoRun-AnimatedSetup-v3.4.exe`):
+   - Tampilan dark-mode modern dengan animasi loading arc berputar, progress bar halus, pilihan lokasi instalasi, dan opsi membuat shortcut Desktop.
+3. Inno Setup Modern Installer (`ProgramAutoRun-Setup-v3.4.exe`):
+   - Lengkap dengan banner & icon kustom.
