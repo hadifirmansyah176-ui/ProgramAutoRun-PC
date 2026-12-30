@@ -1,8 +1,11 @@
-PROGRAM AUTO RUN (Paket Build EXE - v1.0)
+PROGRAM AUTO RUN (Paket Build EXE - v2.1)
 =========================================
 
-Pembaruan:
-- Tombol "About" ditambahkan di atas tombol "Close" (menampilkan info developer: by.Anonim 12/2026 / Abang R).
+Pembaruan v2.1:
+- Mengklik kotak ceklis (checkbox) kini otomatis ikut menyorot/memilih baris tersebut, sehingga bisa langsung dihapus dengan tombol Delete.
+- Urutan tombol diperbaiki: "About" tepat di atas tombol "Close" (paling bawah).
+- Jendela "About" otomatis muncul tepat di tengah jendela utama.
+- Perbaikan raw string pada teks path Registry.
 
 Cara Build EXE via GitHub Actions:
 1. Upload seluruh isi folder ini ke repository GitHub.

@@ -19,7 +19,7 @@ CONFIG_FILE = os.path.join(APP_DIR, "autorun_config.json")
 class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("PROGRAM AUTO RUN")
+        self.root.title("PROGRAM AUTO RUN v2")
         self.root.geometry("640x440")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
@@ -63,7 +63,7 @@ class ProgramAutoRunApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        # Area kanan: Add, Apply, Delete, About, Close
+        # Area kanan: Add, Apply, Delete, About (di atas Close), Close (paling bawah)
         btn_frame = tk.Frame(main_frame, width=155, bg="#f4f5f7")
         btn_frame.pack(side="right", fill="y")
 
@@ -101,15 +101,7 @@ class ProgramAutoRunApp:
             **btn_opts,
         ).pack(pady=(0, 10))
 
-        tk.Button(
-            btn_frame,
-            text="About",
-            bg="#dbeafe",
-            activebackground="#bfdbfe",
-            command=self.on_about,
-            **btn_opts,
-        ).pack(side="bottom", pady=(8, 0))
-
+        # Pack Close dulu ke bottom agar paling bawah, baru About di atasnya
         tk.Button(
             btn_frame,
             text="Close",
@@ -119,14 +111,33 @@ class ProgramAutoRunApp:
             **btn_opts,
         ).pack(side="bottom", pady=(0, 0))
 
+        tk.Button(
+            btn_frame,
+            text="About",
+            bg="#dbeafe",
+            activebackground="#bfdbfe",
+            command=self.on_about,
+            **btn_opts,
+        ).pack(side="bottom", pady=(0, 8))
+
     def on_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About - PROGRAM AUTO RUN")
-        about_win.geometry("410x230")
+        w, h = 410, 230
         about_win.resizable(False, False)
         about_win.configure(bg="#f8fafc")
         about_win.transient(self.root)
         about_win.grab_set()
+
+        # Hitung posisi tengah terhadap jendela utama
+        self.root.update_idletasks()
+        root_x = self.root.winfo_x()
+        root_y = self.root.winfo_y()
+        root_w = self.root.winfo_width()
+        root_h = self.root.winfo_height()
+        pos_x = root_x + (root_w - w) // 2
+        pos_y = root_y + (root_h - h) // 2
+        about_win.geometry(f"{w}x{h}+{pos_x}+{pos_y}")
 
         tk.Label(
             about_win,
@@ -138,7 +149,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 1.0 - Windows Auto-Start Manager",
+            text="Versi 2.0 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -149,7 +160,7 @@ class ProgramAutoRunApp:
 
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
-            "Metode    : HKCU\...\CurrentVersion\Run",
+            r"Metode    : HKCU\...\CurrentVersion\Run",
             "Catatan   : Program tercentang jalan saat login",
         ]
         for line in lines:
@@ -258,6 +269,8 @@ class ProgramAutoRunApp:
 
     def _toggle_item(self, idx: int, enabled: bool):
         self.entries[idx]["enabled"] = enabled
+        self.selected_index = idx
+        self._render_rows()
 
     def _reg_value_name(self, idx: int, path: str) -> str:
         base = os.path.splitext(os.path.basename(path))[0]
