@@ -19,13 +19,13 @@ CONFIG_FILE = os.path.join(APP_DIR, "autorun_config.json")
 class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("PROGRAM AUTO RUN v3")
-        self.root.geometry("680x480")
+        self.root.title("PROGRAM AUTO RUN v3.2")
+        self.root.geometry("700x500")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
         self.entries = []  # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
-        self.sys_entries = []  # Daftar entri HKCU Run bawaan (luar AutoRunMgr_)
+        self.sys_entries = []  # Daftar entri HKCU Run (dengan status checked untuk hapus massal)
         self.selected_index = None
         self.sys_selected_index = None
 
@@ -73,8 +73,7 @@ class ProgramAutoRunApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        # Tombol kanan: Add, Apply, Delete, About (di atas Close), Close (paling bawah)
-        btn_frame = tk.Frame(main_frame, width=155, bg="#f4f5f7")
+        btn_frame = tk.Frame(main_frame, width=160, bg="#f4f5f7")
         btn_frame.pack(side="right", fill="y")
 
         btn_opts = {
@@ -136,8 +135,8 @@ class ProgramAutoRunApp:
         sys_info = tk.Label(
             tab_sys,
             text=(
-                "Daftar entri bawaan di HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.\n"
-                "Hanya hapus program yang Anda kenali agar tidak mengganggu sistem."
+                "Centang entri HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run yang ingin dihapus,\n"
+                "lalu klik 'Delete Checked'. Hanya hapus item yang Anda kenali."
             ),
             font=("Segoe UI", 8),
             bg="#f4f5f7",
@@ -167,7 +166,7 @@ class ProgramAutoRunApp:
         self.sys_canvas.pack(side="left", fill="both", expand=True)
         sys_scrollbar.pack(side="right", fill="y")
 
-        sys_btn_frame = tk.Frame(sys_main, width=155, bg="#f4f5f7")
+        sys_btn_frame = tk.Frame(sys_main, width=160, bg="#f4f5f7")
         sys_btn_frame.pack(side="right", fill="y")
 
         tk.Button(
@@ -181,10 +180,19 @@ class ProgramAutoRunApp:
 
         tk.Button(
             sys_btn_frame,
-            text="Delete HKCU",
+            text="Select All",
+            bg="#f1f5f9",
+            activebackground="#e2e8f0",
+            command=self.on_select_all_sys,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            sys_btn_frame,
+            text="Delete Checked",
             bg="#fee2e2",
             activebackground="#fecaca",
-            command=self.on_delete_sys,
+            command=self.on_delete_checked_sys,
             **btn_opts,
         ).pack(pady=(0, 10))
 
@@ -234,7 +242,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 3.0 - Windows Auto-Start Manager",
+            text="Versi 3.2 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -246,7 +254,7 @@ class ProgramAutoRunApp:
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
             r"Metode    : HKCU\...\CurrentVersion\Run",
-            "Fitur Baru: Kelola & hapus entri Startup HKCU",
+            "Fitur Baru: Checklist hapus massal HKCU",
         ]
         for line in lines:
             tk.Label(
@@ -401,6 +409,8 @@ class ProgramAutoRunApp:
         try:
             self._save_config()
             self._sync_registry()
+            self._load_system_startup()
+            self._render_sys_rows()
             messagebox.showinfo(
                 "Berhasil",
                 "Daftar disimpan. Program yang dicentang akan otomatis berjalan saat reboot.",
@@ -419,22 +429,46 @@ class ProgramAutoRunApp:
             self._save_config()
             self._sync_registry()
             self._render_rows()
+            self._load_system_startup()
+            self._render_sys_rows()
             messagebox.showinfo("Dihapus", f"'{removed['name']}' dihapus dari daftar dan auto-run.")
         except Exception as exc:
             messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
 
     # ==================== LOGIKA TAB 2 (STARTUP HKCU) ====================
     def _load_system_startup(self):
+        prev_checked = {item["name"]: item.get("checked", False) for item in self.sys_entries}
         self.sys_entries = []
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_READ) as key:
-                count = winreg.QueryInfoKey(key)[1]
-                for i in range(count):
-                    name, value, _ = winreg.EnumValue(key, i)
-                    if not name.startswith(PREFIX):
-                        self.sys_entries.append({"name": name, "cmd": str(value)})
-        except Exception as exc:
-            messagebox.showwarning("Peringatan", f"Gagal membaca Startup HKCU: {exc}")
+        seen = set()
+        for flag in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                with winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER,
+                    RUN_KEY_PATH,
+                    0,
+                    winreg.KEY_READ | flag,
+                ) as key:
+                    count = winreg.QueryInfoKey(key)[1]
+                    for i in range(count):
+                        try:
+                            name, value, _ = winreg.EnumValue(key, i)
+                        except OSError:
+                            continue
+                        if name in seen:
+                            continue
+                        seen.add(name)
+                        label = f"{name} [AutoRun]" if name.startswith(PREFIX) else name
+                        self.sys_entries.append({
+                            "name": name,
+                            "label": label,
+                            "cmd": str(value),
+                            "flag": flag,
+                            "checked": prev_checked.get(name, False),
+                        })
+            except FileNotFoundError:
+                continue
+            except Exception as exc:
+                messagebox.showwarning("Peringatan", f"Gagal membaca Startup HKCU: {exc}")
 
     def _render_sys_rows(self):
         for widget in self.sys_rows_frame.winfo_children():
@@ -443,7 +477,7 @@ class ProgramAutoRunApp:
         if not self.sys_entries:
             tk.Label(
                 self.sys_rows_frame,
-                text="Tidak ada entri Startup HKCU di luar daftar aplikasi ini.",
+                text="Tidak ada entri di HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.",
                 bg="white",
                 fg="#6b7280",
                 font=("Segoe UI", 9, "italic"),
@@ -452,18 +486,29 @@ class ProgramAutoRunApp:
             return
 
         for idx, item in enumerate(self.sys_entries):
+            is_checked = bool(item.get("checked", False))
             is_selected = idx == self.sys_selected_index
-            row_bg = "#fee2e2" if is_selected else "white"
+            row_bg = "#fee2e2" if (is_checked or is_selected) else "white"
 
             row = tk.Frame(self.sys_rows_frame, bg=row_bg, pady=5)
             row.pack(fill="x", padx=4, pady=2)
 
+            var = tk.BooleanVar(value=is_checked)
+            chk = tk.Checkbutton(
+                row,
+                variable=var,
+                bg=row_bg,
+                activebackground=row_bg,
+                command=lambda i=idx, v=var: self._toggle_sys_item(i, v.get()),
+            )
+            chk.pack(side="left", padx=(6, 4))
+
             text_frame = tk.Frame(row, bg=row_bg)
-            text_frame.pack(side="left", fill="x", expand=True, padx=8)
+            text_frame.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             lbl_name = tk.Label(
                 text_frame,
-                text=item["name"],
+                text=item.get("label", item["name"]),
                 bg=row_bg,
                 fg="#111827",
                 font=("Segoe UI", 10, "bold"),
@@ -488,33 +533,87 @@ class ProgramAutoRunApp:
         self.sys_selected_index = idx
         self._render_sys_rows()
 
+    def _toggle_sys_item(self, idx: int, checked: bool):
+        self.sys_entries[idx]["checked"] = checked
+        self.sys_selected_index = idx
+        self._render_sys_rows()
+
+    def on_select_all_sys(self):
+        if not self.sys_entries:
+            return
+        all_checked = all(item.get("checked", False) for item in self.sys_entries)
+        new_state = not all_checked
+        for item in self.sys_entries:
+            item["checked"] = new_state
+        self._render_sys_rows()
+
     def on_refresh_sys(self):
         self.sys_selected_index = None
         self._load_system_startup()
         self._render_sys_rows()
 
-    def on_delete_sys(self):
-        if self.sys_selected_index is None or not (0 <= self.sys_selected_index < len(self.sys_entries)):
-            messagebox.showwarning("Pilih Item", "Klik salah satu entri Startup HKCU terlebih dahulu.")
+    def on_delete_checked_sys(self):
+        targets = [item for item in self.sys_entries if item.get("checked", False)]
+        if not targets:
+            messagebox.showwarning("Belum Dicentang", "Centang minimal satu entri HKCU yang ingin dihapus.")
             return
 
-        target = self.sys_entries[self.sys_selected_index]
+        daftar_nama = "\n".join(f"- {t['name']}" for t in targets[:10])
+        if len(targets) > 10:
+            daftar_nama += f"\n...dan {len(targets) - 10} lainnya"
+
         confirm = messagebox.askyesno(
-            "Konfirmasi Hapus",
-            f"Hapus entri startup '{target['name']}' dari HKCU\\Run?\n\nPerintah: {target['cmd']}",
+            "Konfirmasi Hapus Massal",
+            f"Hapus {len(targets)} entri startup berikut dari HKCU\\Run?\n\n{daftar_nama}",
         )
         if not confirm:
             return
 
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.DeleteValue(key, target["name"])
-            self.sys_selected_index = None
-            self._load_system_startup()
-            self._render_sys_rows()
-            messagebox.showinfo("Dihapus", f"Entri '{target['name']}' berhasil dihapus dari Startup HKCU.")
-        except Exception as exc:
-            messagebox.showerror("Error", f"Gagal menghapus entri dari Registry: {exc}")
+        deleted_names = []
+        failed_items = []
+
+        for target in targets:
+            deleted = False
+            last_err = None
+            for flag in (target.get("flag", winreg.KEY_WOW64_64KEY), winreg.KEY_WOW64_32KEY):
+                try:
+                    with winreg.OpenKey(
+                        winreg.HKEY_CURRENT_USER,
+                        RUN_KEY_PATH,
+                        0,
+                        winreg.KEY_SET_VALUE | flag,
+                    ) as key:
+                        winreg.DeleteValue(key, target["name"])
+                        deleted = True
+                        break
+                except FileNotFoundError:
+                    continue
+                except Exception as exc:
+                    last_err = exc
+            if deleted:
+                deleted_names.append(target["name"])
+            else:
+                failed_items.append(f"{target['name']} ({last_err})")
+
+        self.sys_selected_index = None
+        self._load_system_startup()
+        self._render_sys_rows()
+
+        if deleted_names and not failed_items:
+            messagebox.showinfo(
+                "Berhasil Dihapus",
+                f"{len(deleted_names)} entri berhasil dihapus dari HKCU\\Run.",
+            )
+        elif deleted_names and failed_items:
+            messagebox.showwarning(
+                "Sebagian Dihapus",
+                f"Berhasil: {len(deleted_names)}\nGagal:\n" + "\n".join(failed_items),
+            )
+        else:
+            messagebox.showerror(
+                "Gagal Menghapus",
+                "Tidak ada entri yang berhasil dihapus:\n" + "\n".join(failed_items),
+            )
 
 
 if __name__ == "__main__":

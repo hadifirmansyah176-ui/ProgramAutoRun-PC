@@ -1,14 +1,7 @@
-PROGRAM AUTO RUN (Paket Build EXE - v3.0 Fixed)
+PROGRAM AUTO RUN (Paket Build EXE - v3.2 Clean)
 ===============================================
 
-Perbaikan di paket ini:
-- Memperbaiki SyntaxError pada string baris 138 (text label tab Startup Windows HKCU) serta semua string newline (
-) agar lolos kompilasi PyInstaller di GitHub Actions.
-- Tab "Startup Windows (HKCU)" untuk melihat, me-refresh, dan menghapus entri startup bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
-- Klik checkbox di tab Daftar Auto Run otomatis menyorot baris sehingga bisa langsung dihapus.
-- Tombol About tepat di atas Close dan jendela About muncul tepat di tengah jendela utama.
-
-Cara Build EXE via GitHub Actions:
-1. Upload seluruh isi folder ini ke repository GitHub (timpa file lama, pastikan .github/workflows/build.yml ikut ter-upload).
-2. Buka tab Actions -> Build ProgramAutoRun EXE -> tunggu selesai.
-3. Download artifact "ProgramAutoRun-Windows-EXE" untuk mendapatkan ProgramAutoRun.exe.
+Paket bersih (tanpa __pycache__) untuk build GitHub Actions / PyInstaller:
+- program_auto_run.py: Tab Daftar Auto Run + Tab Startup Windows (HKCU) dengan checklist, Select All, Delete Checked.
+- .github/workflows/build.yml: Workflow otomatis build ProgramAutoRun.exe.
+- build_local.bat: Build lokal di Windows.
