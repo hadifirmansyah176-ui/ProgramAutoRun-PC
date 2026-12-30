@@ -19,17 +19,21 @@ CONFIG_FILE = os.path.join(APP_DIR, "autorun_config.json")
 class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("PROGRAM AUTO RUN v2")
-        self.root.geometry("640x440")
+        self.root.title("PROGRAM AUTO RUN v3")
+        self.root.geometry("680x480")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
-        self.entries = []  # list of dict: {"name": str, "path": str, "enabled": bool}
+        self.entries = []  # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
+        self.sys_entries = []  # Daftar entri HKCU Run bawaan (luar AutoRunMgr_)
         self.selected_index = None
+        self.sys_selected_index = None
 
         self._build_ui()
         self._load_config()
         self._render_rows()
+        self._load_system_startup()
+        self._render_sys_rows()
 
     def _build_ui(self):
         header = tk.Label(
@@ -40,14 +44,20 @@ class ProgramAutoRunApp:
             fg="#1f2937",
             anchor="w",
         )
-        header.pack(fill="x", padx=18, pady=(14, 10))
+        header.pack(fill="x", padx=18, pady=(12, 6))
 
-        main_frame = tk.Frame(self.root, bg="#f4f5f7")
-        main_frame.pack(fill="both", expand=True, padx=18, pady=(0, 16))
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(fill="both", expand=True, padx=18, pady=(0, 14))
 
-        # Area kiri: checkbox + daftar program
+        # ==================== TAB 1: AUTO RUN SAYA ====================
+        tab_my = tk.Frame(self.notebook, bg="#f4f5f7")
+        self.notebook.add(tab_my, text="  Daftar Auto Run  ")
+
+        main_frame = tk.Frame(tab_my, bg="#f4f5f7")
+        main_frame.pack(fill="both", expand=True, padx=10, pady=10)
+
         list_container = tk.Frame(main_frame, bd=1, relief="sunken", bg="white")
-        list_container.pack(side="left", fill="both", expand=True, padx=(0, 16))
+        list_container.pack(side="left", fill="both", expand=True, padx=(0, 14))
 
         self.canvas = tk.Canvas(list_container, bg="white", highlightthickness=0)
         scrollbar = ttk.Scrollbar(list_container, orient="vertical", command=self.canvas.yview)
@@ -63,7 +73,7 @@ class ProgramAutoRunApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        # Area kanan: Add, Apply, Delete, About (di atas Close), Close (paling bawah)
+        # Tombol kanan: Add, Apply, Delete, About (di atas Close), Close (paling bawah)
         btn_frame = tk.Frame(main_frame, width=155, bg="#f4f5f7")
         btn_frame.pack(side="right", fill="y")
 
@@ -101,7 +111,6 @@ class ProgramAutoRunApp:
             **btn_opts,
         ).pack(pady=(0, 10))
 
-        # Pack Close dulu ke bottom agar paling bawah, baru About di atasnya
         tk.Button(
             btn_frame,
             text="Close",
@@ -120,16 +129,90 @@ class ProgramAutoRunApp:
             **btn_opts,
         ).pack(side="bottom", pady=(0, 8))
 
+        # ==================== TAB 2: STARTUP WINDOWS (HKCU) ====================
+        tab_sys = tk.Frame(self.notebook, bg="#f4f5f7")
+        self.notebook.add(tab_sys, text="  Startup Windows (HKCU)  ")
+
+        sys_info = tk.Label(
+            tab_sys,
+            text="Daftar entri bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
+Hanya hapus program yang Anda kenali agar tidak mengganggu sistem.",
+            font=("Segoe UI", 8),
+            bg="#f4f5f7",
+            fg="#4b5563",
+            justify="left",
+            anchor="w",
+        )
+        sys_info.pack(fill="x", padx=12, pady=(10, 4))
+
+        sys_main = tk.Frame(tab_sys, bg="#f4f5f7")
+        sys_main.pack(fill="both", expand=True, padx=10, pady=(4, 10))
+
+        sys_list_container = tk.Frame(sys_main, bd=1, relief="sunken", bg="white")
+        sys_list_container.pack(side="left", fill="both", expand=True, padx=(0, 14))
+
+        self.sys_canvas = tk.Canvas(sys_list_container, bg="white", highlightthickness=0)
+        sys_scrollbar = ttk.Scrollbar(sys_list_container, orient="vertical", command=self.sys_canvas.yview)
+        self.sys_rows_frame = tk.Frame(self.sys_canvas, bg="white")
+
+        self.sys_rows_frame.bind(
+            "<Configure>",
+            lambda e: self.sys_canvas.configure(scrollregion=self.sys_canvas.bbox("all")),
+        )
+        self.sys_canvas.create_window((0, 0), window=self.sys_rows_frame, anchor="nw")
+        self.sys_canvas.configure(yscrollcommand=sys_scrollbar.set)
+
+        self.sys_canvas.pack(side="left", fill="both", expand=True)
+        sys_scrollbar.pack(side="right", fill="y")
+
+        sys_btn_frame = tk.Frame(sys_main, width=155, bg="#f4f5f7")
+        sys_btn_frame.pack(side="right", fill="y")
+
+        tk.Button(
+            sys_btn_frame,
+            text="Refresh",
+            bg="#e0f2fe",
+            activebackground="#bae6fd",
+            command=self.on_refresh_sys,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            sys_btn_frame,
+            text="Delete HKCU",
+            bg="#fee2e2",
+            activebackground="#fecaca",
+            command=self.on_delete_sys,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            sys_btn_frame,
+            text="Close",
+            bg="#e5e7eb",
+            activebackground="#d1d5db",
+            command=self.root.destroy,
+            **btn_opts,
+        ).pack(side="bottom", pady=(0, 0))
+
+        tk.Button(
+            sys_btn_frame,
+            text="About",
+            bg="#dbeafe",
+            activebackground="#bfdbfe",
+            command=self.on_about,
+            **btn_opts,
+        ).pack(side="bottom", pady=(0, 8))
+
     def on_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About - PROGRAM AUTO RUN")
-        w, h = 410, 230
+        w, h = 420, 240
         about_win.resizable(False, False)
         about_win.configure(bg="#f8fafc")
         about_win.transient(self.root)
         about_win.grab_set()
 
-        # Hitung posisi tengah terhadap jendela utama
         self.root.update_idletasks()
         root_x = self.root.winfo_x()
         root_y = self.root.winfo_y()
@@ -149,7 +232,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 2.0 - Windows Auto-Start Manager",
+            text="Versi 3.0 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -161,7 +244,7 @@ class ProgramAutoRunApp:
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
             r"Metode    : HKCU\...\CurrentVersion\Run",
-            "Catatan   : Program tercentang jalan saat login",
+            "Fitur Baru: Kelola & hapus entri Startup HKCU",
         ]
         for line in lines:
             tk.Label(
@@ -181,6 +264,7 @@ class ProgramAutoRunApp:
             command=about_win.destroy,
         ).pack(pady=(0, 10))
 
+    # ==================== LOGIKA TAB 1 ====================
     def _load_config(self):
         if not os.path.exists(CONFIG_FILE):
             return
@@ -211,7 +295,8 @@ class ProgramAutoRunApp:
         if not self.entries:
             tk.Label(
                 self.rows_frame,
-                text="Belum ada program.\nKlik '+ Add' untuk memilih file.",
+                text="Belum ada program.
+Klik '+ Add' untuk memilih file.",
                 bg="white",
                 fg="#6b7280",
                 font=("Segoe UI", 9, "italic"),
@@ -336,6 +421,101 @@ class ProgramAutoRunApp:
             messagebox.showinfo("Dihapus", f"'{removed['name']}' dihapus dari daftar dan auto-run.")
         except Exception as exc:
             messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
+
+    # ==================== LOGIKA TAB 2 (STARTUP HKCU) ====================
+    def _load_system_startup(self):
+        self.sys_entries = []
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_READ) as key:
+                count = winreg.QueryInfoKey(key)[1]
+                for i in range(count):
+                    name, value, _ = winreg.EnumValue(key, i)
+                    if not name.startswith(PREFIX):
+                        self.sys_entries.append({"name": name, "cmd": str(value)})
+        except Exception as exc:
+            messagebox.showwarning("Peringatan", f"Gagal membaca Startup HKCU: {exc}")
+
+    def _render_sys_rows(self):
+        for widget in self.sys_rows_frame.winfo_children():
+            widget.destroy()
+
+        if not self.sys_entries:
+            tk.Label(
+                self.sys_rows_frame,
+                text="Tidak ada entri Startup HKCU di luar daftar aplikasi ini.",
+                bg="white",
+                fg="#6b7280",
+                font=("Segoe UI", 9, "italic"),
+                justify="left",
+            ).pack(anchor="w", padx=12, pady=14)
+            return
+
+        for idx, item in enumerate(self.sys_entries):
+            is_selected = idx == self.sys_selected_index
+            row_bg = "#fee2e2" if is_selected else "white"
+
+            row = tk.Frame(self.sys_rows_frame, bg=row_bg, pady=5)
+            row.pack(fill="x", padx=4, pady=2)
+
+            text_frame = tk.Frame(row, bg=row_bg)
+            text_frame.pack(side="left", fill="x", expand=True, padx=8)
+
+            lbl_name = tk.Label(
+                text_frame,
+                text=item["name"],
+                bg=row_bg,
+                fg="#111827",
+                font=("Segoe UI", 10, "bold"),
+                anchor="w",
+            )
+            lbl_name.pack(fill="x")
+
+            lbl_cmd = tk.Label(
+                text_frame,
+                text=item["cmd"],
+                bg=row_bg,
+                fg="#4b5563",
+                font=("Segoe UI", 8),
+                anchor="w",
+            )
+            lbl_cmd.pack(fill="x")
+
+            for w in (row, text_frame, lbl_name, lbl_cmd):
+                w.bind("<Button-1>", lambda e, i=idx: self._select_sys_row(i))
+
+    def _select_sys_row(self, idx: int):
+        self.sys_selected_index = idx
+        self._render_sys_rows()
+
+    def on_refresh_sys(self):
+        self.sys_selected_index = None
+        self._load_system_startup()
+        self._render_sys_rows()
+
+    def on_delete_sys(self):
+        if self.sys_selected_index is None or not (0 <= self.sys_selected_index < len(self.sys_entries)):
+            messagebox.showwarning("Pilih Item", "Klik salah satu entri Startup HKCU terlebih dahulu.")
+            return
+
+        target = self.sys_entries[self.sys_selected_index]
+        confirm = messagebox.askyesno(
+            "Konfirmasi Hapus",
+            f"Hapus entri startup '{target['name']}' dari HKCU\Run?
+
+Perintah: {target['cmd']}",
+        )
+        if not confirm:
+            return
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, target["name"])
+            self.sys_selected_index = None
+            self._load_system_startup()
+            self._render_sys_rows()
+            messagebox.showinfo("Dihapus", f"Entri '{target['name']}' berhasil dihapus dari Startup HKCU.")
+        except Exception as exc:
+            messagebox.showerror("Error", f"Gagal menghapus entri dari Registry: {exc}")
 
 
 if __name__ == "__main__":

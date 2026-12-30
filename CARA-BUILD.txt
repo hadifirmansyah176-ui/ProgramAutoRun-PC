@@ -1,13 +1,11 @@
-PROGRAM AUTO RUN (Paket Build EXE - v2.1)
+PROGRAM AUTO RUN (Paket Build EXE - v3.0)
 =========================================
 
-Pembaruan v2.1:
-- Mengklik kotak ceklis (checkbox) kini otomatis ikut menyorot/memilih baris tersebut, sehingga bisa langsung dihapus dengan tombol Delete.
-- Urutan tombol diperbaiki: "About" tepat di atas tombol "Close" (paling bawah).
-- Jendela "About" otomatis muncul tepat di tengah jendela utama.
-- Perbaikan raw string pada teks path Registry.
+Pembaruan v3.0:
+- Tab baru "Startup Windows (HKCU)" untuk melihat, me-refresh, dan menghapus entri startup bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run (di luar daftar aplikasi ini) dengan konfirmasi hapus.
+- Tetap mempertahankan perbaikan v2.1: klik checkbox otomatis menyorot baris, tombol About di atas Close, posisi About tepat di tengah jendela utama.
 
 Cara Build EXE via GitHub Actions:
-1. Upload seluruh isi folder ini ke repository GitHub.
+1. Upload seluruh isi folder ini ke repository GitHub (timpa file lama, pastikan .github/workflows/build.yml ikut ter-upload).
 2. Buka tab Actions -> Build ProgramAutoRun EXE -> tunggu selesai.
 3. Download artifact "ProgramAutoRun-Windows-EXE" untuk mendapatkan ProgramAutoRun.exe.
