@@ -29,7 +29,7 @@ jobs:
 
       - name: Build Animated Setup Installer (EXE)
         run: |
-          pyinstaller --noconfirm --onefile --windowed --uac-admin --icon="assets/app_icon.ico" --add-data "dist/ProgramAutoRun.exe;." --name "ProgramAutoRun-AnimatedSetup-v3.6" animated_installer.py
+          pyinstaller --noconfirm --onefile --windowed --uac-admin --icon="assets/app_icon.ico" --add-data "dist/ProgramAutoRun.exe;." --name "ProgramAutoRun-AnimatedSetup-v3.7" animated_installer.py
 
       - name: Install Inno Setup & Build Classic Setup (Optional)
         run: |
@@ -39,8 +39,8 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ProgramAutoRun-v3.6-FullPackage
+          name: ProgramAutoRun-v3.7-FullPackage
           path: |
             dist/ProgramAutoRun.exe
-            dist/ProgramAutoRun-AnimatedSetup-v3.6.exe
-            installer_out/ProgramAutoRun-Setup-v3.6.exe
+            dist/ProgramAutoRun-AnimatedSetup-v3.7.exe
+            installer_out/ProgramAutoRun-Setup-v3.7.exe
