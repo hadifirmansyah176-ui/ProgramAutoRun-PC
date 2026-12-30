@@ -1,15 +1,16 @@
+import ctypes
 import os
 import shutil
 import subprocess
 import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
-import ctypes
 
 APP_NAME = "PROGRAM AUTO RUN"
-APP_VERSION = "v3.6"
+APP_VERSION = "v3.7"
 EXE_NAME = "ProgramAutoRun.exe"
 DEFAULT_INSTALL_DIR = r"C:\Program Files (x86)\ProgramAutoRun"
+
 
 def is_admin() -> bool:
     try:
@@ -17,10 +18,12 @@ def is_admin() -> bool:
     except Exception:
         return False
 
+
 def resource_path(rel_path: str) -> str:
     if hasattr(sys, "_MEIPASS"):
         return os.path.join(sys._MEIPASS, rel_path)
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), rel_path)
+
 
 class AnimatedInstallerApp:
     def __init__(self, root: tk.Tk):
@@ -50,14 +53,7 @@ class AnimatedInstallerApp:
         self.card = tk.Frame(self.root, bg="#1e293b", bd=0)
         self.card.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
-        self.status_lbl = tk.Label(
-            self.card,
-            text="Pilih folder instalasi lalu klik 'Install Sekarang'.",
-            bg="#1e293b",
-            fg="#e2e8f0",
-            font=("Segoe UI", 9),
-            anchor="w",
-        )
+        self.status_lbl = tk.Label(self.card, text="Pilih folder instalasi lalu klik 'Install Sekarang'.", bg="#1e293b", fg="#e2e8f0", font=("Segoe UI", 9), anchor="w")
         self.status_lbl.pack(fill="x", padx=20, pady=(18, 6))
 
         dir_frame = tk.Frame(self.card, bg="#1e293b")
@@ -75,43 +71,15 @@ class AnimatedInstallerApp:
 
         btn_row = tk.Frame(self.card, bg="#1e293b")
         btn_row.pack(fill="x", padx=20, pady=(4, 12))
-        self.btn_install = tk.Button(
-            btn_row,
-            text="Install Sekarang",
-            bg="#2563eb",
-            activebackground="#1d4ed8",
-            fg="white",
-            font=("Segoe UI", 10, "bold"),
-            relief="flat",
-            padx=18,
-            pady=6,
-            cursor="hand2",
-            command=self._start_install,
-        )
+        self.btn_install = tk.Button(btn_row, text="Install Sekarang", bg="#2563eb", activebackground="#1d4ed8", fg="white", font=("Segoe UI", 10, "bold"), relief="flat", padx=18, pady=6, cursor="hand2", command=self._start_install)
         self.btn_install.pack(side="right")
-        tk.Button(
-            btn_row,
-            text="Batal",
-            bg="#334155",
-            activebackground="#475569",
-            fg="#e2e8f0",
-            font=("Segoe UI", 9),
-            relief="flat",
-            padx=14,
-            pady=6,
-            cursor="hand2",
-            command=self.root.destroy,
-        ).pack(side="left")
+        tk.Button(btn_row, text="Batal", bg="#334155", activebackground="#475569", fg="#e2e8f0", font=("Segoe UI", 9), relief="flat", padx=14, pady=6, cursor="hand2", command=self.root.destroy).pack(side="left")
 
     def _animate_header(self):
         self.canvas.delete("anim")
         cx, cy, r = 68, 65, 34
         self.canvas.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#1e3a8a", width=5, tags="anim")
-        self.canvas.create_arc(
-            cx - r, cy - r, cx + r, cy + r,
-            start=self.anim_angle, extent=100,
-            outline="#38bdf8", width=5, style="arc", tags="anim"
-        )
+        self.canvas.create_arc(cx - r, cy - r, cx + r, cy + r, start=self.anim_angle, extent=100, outline="#38bdf8", width=5, style="arc", tags="anim")
         self.canvas.create_polygon(cx - 10, cy - 14, cx - 10, cy + 14, cx + 14, cy, fill="#ffffff", tags="anim")
         self.anim_angle = (self.anim_angle + 8) % 360
         self.root.after(30, self._animate_header)
@@ -200,6 +168,7 @@ class AnimatedInstallerApp:
             self.installing = False
             self.prog_canvas.itemconfig(self.prog_rect, fill="#22c55e")
             self.btn_install.configure(state="normal", bg="#16a34a", text="Selesai & Buka")
+
 
 if __name__ == "__main__":
     root = tk.Tk()

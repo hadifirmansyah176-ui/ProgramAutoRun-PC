@@ -25,22 +25,54 @@ def is_admin() -> bool:
         return False
 
 
+def _norm_cmd_path(cmd: str) -> str:
+    s = (cmd or "").strip()
+    if s.startswith('"'):
+        end = s.find('"', 1)
+        s = s[1:end] if end != -1 else s.strip('"')
+    else:
+        s = s.split(" ", 1)[0]
+    return os.path.normcase(os.path.normpath(s))
+
+
+def _delete_run_value_by_path(hive, subkey: str, target_path: str, prefix: str = "AutoRunMgr_"):
+    target_norm = _norm_cmd_path(target_path)
+    for flag in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+        try:
+            with winreg.OpenKey(hive, subkey, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE | flag) as key:
+                count = winreg.QueryInfoKey(key)[1]
+                names_to_del = []
+                for i in range(count):
+                    name, value, _ = winreg.EnumValue(key, i)
+                    if name.startswith(prefix) and _norm_cmd_path(str(value)) == target_norm:
+                        names_to_del.append(name)
+                    elif _norm_cmd_path(str(value)) == target_norm:
+                        names_to_del.append(name)
+                for name in names_to_del:
+                    try:
+                        winreg.DeleteValue(key, name)
+                    except OSError:
+                        pass
+        except (FileNotFoundError, PermissionError):
+            continue
+
+
 class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         admin_tag = " [ADMIN]" if is_admin() else ""
-        self.root.title(f"PROGRAM AUTO RUN v3.6{admin_tag}")
+        self.root.title(f"PROGRAM AUTO RUN v3.7{admin_tag}")
         self.root.geometry("720x520")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
-        self.entries = []          # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
-        self.entry_vars = []       # Referensi BooleanVar enabled Tab 1
-        self.entry_del_vars = []   # Referensi BooleanVar hapus Tab 1
-        self.entry_rows = []       # Referensi widget baris Tab 1
-        self.sys_entries = []  # Daftar entri HKCU & HKLM Run
-        self.sys_vars = []     # Referensi BooleanVar Tab 2
-        self.sys_rows = []     # Referensi widget baris Tab 2
+        self.entries = []
+        self.entry_vars = []
+        self.entry_del_vars = []
+        self.entry_rows = []
+        self.sys_entries = []
+        self.sys_vars = []
+        self.sys_rows = []
         self.selected_index = None
         self.sys_selected_index = None
 
@@ -110,50 +142,11 @@ class ProgramAutoRunApp:
             "cursor": "hand2",
         }
 
-        tk.Button(
-            btn_frame,
-            text="+ Add",
-            bg="#ffe4e6",
-            activebackground="#fecdd3",
-            command=self.on_add,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            btn_frame,
-            text="Apply",
-            bg="#fef3c7",
-            activebackground="#fde68a",
-            command=self.on_apply,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            btn_frame,
-            text="Delete",
-            bg="#fee2e2",
-            activebackground="#fecaca",
-            command=self.on_delete,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            btn_frame,
-            text="Close",
-            bg="#e5e7eb",
-            activebackground="#d1d5db",
-            command=self.root.destroy,
-            **btn_opts,
-        ).pack(side="bottom", pady=(0, 0))
-
-        tk.Button(
-            btn_frame,
-            text="About",
-            bg="#dbeafe",
-            activebackground="#bfdbfe",
-            command=self.on_about,
-            **btn_opts,
-        ).pack(side="bottom", pady=(0, 8))
+        tk.Button(btn_frame, text="+ Add", bg="#ffe4e6", activebackground="#fecdd3", command=self.on_add, **btn_opts).pack(pady=(0, 10))
+        tk.Button(btn_frame, text="Apply", bg="#fef3c7", activebackground="#fde68a", command=self.on_apply, **btn_opts).pack(pady=(0, 10))
+        tk.Button(btn_frame, text="Delete", bg="#fee2e2", activebackground="#fecaca", command=self.on_delete, **btn_opts).pack(pady=(0, 10))
+        tk.Button(btn_frame, text="Close", bg="#e5e7eb", activebackground="#d1d5db", command=self.root.destroy, **btn_opts).pack(side="bottom", pady=(0, 0))
+        tk.Button(btn_frame, text="About", bg="#dbeafe", activebackground="#bfdbfe", command=self.on_about, **btn_opts).pack(side="bottom", pady=(0, 8))
 
         # ==================== TAB 2: STARTUP WINDOWS (HKCU + HKLM) ====================
         tab_sys = tk.Frame(self.notebook, bg="#f4f5f7")
@@ -196,50 +189,11 @@ class ProgramAutoRunApp:
         sys_btn_frame = tk.Frame(sys_main, width=165, bg="#f4f5f7")
         sys_btn_frame.pack(side="right", fill="y")
 
-        tk.Button(
-            sys_btn_frame,
-            text="Refresh",
-            bg="#e0f2fe",
-            activebackground="#bae6fd",
-            command=self.on_refresh_sys,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            sys_btn_frame,
-            text="Select All",
-            bg="#f1f5f9",
-            activebackground="#e2e8f0",
-            command=self.on_select_all_sys,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            sys_btn_frame,
-            text="Delete Checked",
-            bg="#fee2e2",
-            activebackground="#fecaca",
-            command=self.on_delete_checked_sys,
-            **btn_opts,
-        ).pack(pady=(0, 10))
-
-        tk.Button(
-            sys_btn_frame,
-            text="Close",
-            bg="#e5e7eb",
-            activebackground="#d1d5db",
-            command=self.root.destroy,
-            **btn_opts,
-        ).pack(side="bottom", pady=(0, 0))
-
-        tk.Button(
-            sys_btn_frame,
-            text="About",
-            bg="#dbeafe",
-            activebackground="#bfdbfe",
-            command=self.on_about,
-            **btn_opts,
-        ).pack(side="bottom", pady=(0, 8))
+        tk.Button(sys_btn_frame, text="Refresh", bg="#e0f2fe", activebackground="#bae6fd", command=self.on_refresh_sys, **btn_opts).pack(pady=(0, 10))
+        tk.Button(sys_btn_frame, text="Select All", bg="#f1f5f9", activebackground="#e2e8f0", command=self.on_select_all_sys, **btn_opts).pack(pady=(0, 10))
+        tk.Button(sys_btn_frame, text="Delete Checked", bg="#fee2e2", activebackground="#fecaca", command=self.on_delete_checked_sys, **btn_opts).pack(pady=(0, 10))
+        tk.Button(sys_btn_frame, text="Close", bg="#e5e7eb", activebackground="#d1d5db", command=self.root.destroy, **btn_opts).pack(side="bottom", pady=(0, 0))
+        tk.Button(sys_btn_frame, text="About", bg="#dbeafe", activebackground="#bfdbfe", command=self.on_about, **btn_opts).pack(side="bottom", pady=(0, 8))
 
     def on_about(self):
         about_win = tk.Toplevel(self.root)
@@ -251,81 +205,26 @@ class ProgramAutoRunApp:
         about_win.grab_set()
 
         self.root.update_idletasks()
-        root_x = self.root.winfo_x()
-        root_y = self.root.winfo_y()
-        root_w = self.root.winfo_width()
-        root_h = self.root.winfo_height()
-        pos_x = root_x + (root_w - w) // 2
-        pos_y = root_y + (root_h - h) // 2
+        pos_x = self.root.winfo_x() + (self.root.winfo_width() - w) // 2
+        pos_y = self.root.winfo_y() + (self.root.winfo_height() - h) // 2
         about_win.geometry(f"{w}x{h}+{pos_x}+{pos_y}")
 
-        tk.Label(
-            about_win,
-            text="PROGRAM AUTO RUN",
-            font=("Segoe UI", 14, "bold"),
-            bg="#f8fafc",
-            fg="#0f172a",
-        ).pack(pady=(16, 4))
-
-        tk.Label(
-            about_win,
-            text="Versi 3.6 - Windows Auto-Start Manager",
-            font=("Segoe UI", 9),
-            bg="#f8fafc",
-            fg="#475569",
-        ).pack()
+        tk.Label(about_win, text="PROGRAM AUTO RUN", font=("Segoe UI", 14, "bold"), bg="#f8fafc", fg="#0f172a").pack(pady=(16, 4))
+        tk.Label(about_win, text="Versi 3.7 - Windows Auto-Start Manager", font=("Segoe UI", 9), bg="#f8fafc", fg="#475569").pack()
 
         info_box = tk.Frame(about_win, bg="white", bd=1, relief="solid")
         info_box.pack(fill="x", padx=20, pady=12)
 
-        lines = [
+        for line in [
             "Developer : by.Anonim (12/2026) / Abang R",
             r"Metode    : HKCU & HKLM \...\CurrentVersion\Run",
-            "Fitur Baru: Sinkronisasi hapus dua arah Tab 1 <-> Tab 2",
-        ]
-        for line in lines:
-            tk.Label(
-                info_box,
-                text=line,
-                font=("Segoe UI", 9),
-                bg="white",
-                fg="#1e293b",
-                anchor="w",
-            ).pack(fill="x", padx=10, pady=3)
+            "Fitur Baru: Simpan config ganda, hapus Registry bersih & sinkron 2 arah",
+        ]:
+            tk.Label(info_box, text=line, font=("Segoe UI", 9), bg="white", fg="#1e293b", anchor="w").pack(fill="x", padx=10, pady=3)
 
-        tk.Button(
-            about_win,
-            text="Tutup",
-            width=12,
-            font=("Segoe UI", 9, "bold"),
-            command=about_win.destroy,
-        ).pack(pady=(0, 10))
+        tk.Button(about_win, text="Tutup", width=12, font=("Segoe UI", 9, "bold"), command=about_win.destroy).pack(pady=(0, 10))
 
     # ==================== LOGIKA TAB 1 ====================
-    def _load_config(self):
-        target = None
-        for cfg_path in self._config_paths():
-            if os.path.exists(cfg_path):
-                target = cfg_path
-                break
-        if not target:
-            return
-        try:
-            with open(target, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, list):
-                self.entries = [
-                    {
-                        "name": str(item.get("name", "")),
-                        "path": str(item.get("path", "")),
-                        "enabled": bool(item.get("enabled", True)),
-                    }
-                    for item in data
-                    if item.get("path")
-                ]
-        except Exception as exc:
-            messagebox.showwarning("Peringatan", f"Gagal memuat konfigurasi: {exc}")
-
     def _config_paths(self):
         paths = [CONFIG_FILE]
         fallback_dir = os.path.join(
@@ -337,17 +236,46 @@ class ProgramAutoRunApp:
             paths.append(fallback_file)
         return paths
 
+    def _load_config(self):
+        merged = []
+        seen = set()
+        for cfg_path in self._config_paths():
+            if not os.path.exists(cfg_path):
+                continue
+            try:
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    for item in data:
+                        p = str(item.get("path", "")).strip()
+                        if not p:
+                            continue
+                        key = _norm_cmd_path(p)
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        merged.append({
+                            "name": str(item.get("name", "")),
+                            "path": os.path.normpath(p),
+                            "enabled": bool(item.get("enabled", True)),
+                        })
+            except Exception as exc:
+                messagebox.showwarning("Peringatan", f"Gagal memuat konfigurasi ({cfg_path}): {exc}")
+        self.entries = merged
+
     def _save_config(self):
+        saved_any = False
         last_err = None
+        payload = json.dumps(self.entries, indent=2, ensure_ascii=False)
         for cfg_path in self._config_paths():
             try:
                 os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
                 with open(cfg_path, "w", encoding="utf-8") as f:
-                    json.dump(self.entries, f, indent=2, ensure_ascii=False)
-                return
+                    f.write(payload)
+                saved_any = True
             except Exception as exc:
                 last_err = exc
-        if last_err:
+        if not saved_any and last_err:
             raise last_err
 
     def _update_row_colors(self):
@@ -381,9 +309,7 @@ class ProgramAutoRunApp:
             return
 
         for idx, item in enumerate(self.entries):
-            is_selected = idx == self.selected_index
-            row_bg = "#dbeafe" if is_selected else "white"
-
+            row_bg = "#dbeafe" if idx == self.selected_index else "white"
             row = tk.Frame(self.rows_frame, bg=row_bg, pady=5)
             row.pack(fill="x", padx=4, pady=2)
 
@@ -392,49 +318,20 @@ class ProgramAutoRunApp:
             self.entry_vars.append(var)
             self.entry_del_vars.append(del_var)
 
-            chk = tk.Checkbutton(
-                row,
-                variable=var,
-                bg=row_bg,
-                activebackground=row_bg,
-                command=lambda i=idx, v=var: self._toggle_item(i, v.get()),
-            )
+            chk = tk.Checkbutton(row, variable=var, bg=row_bg, activebackground=row_bg, command=lambda i=idx, v=var: self._toggle_item(i, v.get()))
             chk.pack(side="left", padx=(6, 2))
 
-            chk_del = tk.Checkbutton(
-                row,
-                text="Hapus",
-                variable=del_var,
-                bg=row_bg,
-                activebackground=row_bg,
-                fg="#b91c1c",
-                font=("Segoe UI", 8, "bold"),
-                command=lambda i=idx: self._select_row(i),
-            )
+            chk_del = tk.Checkbutton(row, text="Hapus", variable=del_var, bg=row_bg, activebackground=row_bg, fg="#b91c1c", font=("Segoe UI", 8, "bold"), command=lambda i=idx: self._select_row(i))
             chk_del.pack(side="left", padx=(0, 6))
 
             title = item["name"] or os.path.basename(item["path"])
             text_frame = tk.Frame(row, bg=row_bg)
             text_frame.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-            lbl_name = tk.Label(
-                text_frame,
-                text=title,
-                bg=row_bg,
-                fg="#111827",
-                font=("Segoe UI", 10, "bold"),
-                anchor="w",
-            )
+            lbl_name = tk.Label(text_frame, text=title, bg=row_bg, fg="#111827", font=("Segoe UI", 10, "bold"), anchor="w")
             lbl_name.pack(fill="x")
 
-            lbl_path = tk.Label(
-                text_frame,
-                text=item["path"],
-                bg=row_bg,
-                fg="#4b5563",
-                font=("Segoe UI", 8),
-                anchor="w",
-            )
+            lbl_path = tk.Label(text_frame, text=item["path"], bg=row_bg, fg="#4b5563", font=("Segoe UI", 8), anchor="w")
             lbl_path.pack(fill="x")
 
             self.entry_rows.append((row, chk, chk_del, text_frame, lbl_name, lbl_path))
@@ -475,14 +372,10 @@ class ProgramAutoRunApp:
     def on_add(self):
         file_path = filedialog.askopenfilename(
             title="Pilih Program",
-            filetypes=[
-                ("Executable / Script / Shortcut", "*.exe;*.bat;*.cmd;*.lnk"),
-                ("Semua File", "*.*"),
-            ],
+            filetypes=[("Executable / Script / Shortcut", "*.exe;*.bat;*.cmd;*.lnk"), ("Semua File", "*.*")],
         )
         if not file_path:
             return
-
         norm_path = os.path.normpath(file_path)
         name = os.path.splitext(os.path.basename(norm_path))[0]
         self.entries.append({"name": name, "path": norm_path, "enabled": True})
@@ -497,20 +390,17 @@ class ProgramAutoRunApp:
             self._sync_registry()
             self._load_system_startup()
             self._render_sys_rows()
-            messagebox.showinfo(
-                "Berhasil",
-                "Daftar disimpan. Program yang dicentang akan otomatis berjalan saat reboot.",
-            )
+            messagebox.showinfo("Berhasil", "Daftar disimpan. Program yang dicentang akan otomatis berjalan saat reboot.")
         except Exception as exc:
             messagebox.showerror("Error", f"Gagal menerapkan auto-run: {exc}")
 
     def on_delete(self):
-        # Sinkronkan status enabled dari checkbox kiri
         for i, var in enumerate(self.entry_vars):
             if i < len(self.entries):
                 self.entries[i]["enabled"] = bool(var.get())
 
         del_indices = [i for i, v in enumerate(self.entry_del_vars) if bool(v.get())]
+        targets = []
         if del_indices:
             targets = [self.entries[i] for i in del_indices if i < len(self.entries)]
             daftar = "\n".join(f"- {t['name']}" for t in targets[:10])
@@ -524,6 +414,7 @@ class ProgramAutoRunApp:
             label = f"{len(targets)} program"
         elif self.selected_index is not None and 0 <= self.selected_index < len(self.entries):
             removed = self.entries[self.selected_index]
+            targets = [removed]
             if not messagebox.askyesno("Konfirmasi Hapus", f"Hapus '{removed['name']}' dari Daftar Auto Run dan Registry?"):
                 return
             self.entries.pop(self.selected_index)
@@ -534,6 +425,10 @@ class ProgramAutoRunApp:
             return
 
         try:
+            for t in targets:
+                _delete_run_value_by_path(winreg.HKEY_CURRENT_USER, HKCU_RUN_PATH, t["path"], PREFIX)
+                if is_admin():
+                    _delete_run_value_by_path(winreg.HKEY_LOCAL_MACHINE, HKLM_RUN_PATH, t["path"], PREFIX)
             self._save_config()
             self._sync_registry()
             self._render_rows()
@@ -545,10 +440,7 @@ class ProgramAutoRunApp:
 
     # ==================== LOGIKA TAB 2 (STARTUP HKCU + HKLM) ====================
     def _load_system_startup(self):
-        prev_checked = {
-            (item["hive_name"], item["name"]): item.get("checked", False)
-            for item in self.sys_entries
-        }
+        prev_checked = {(item["hive_name"], item["name"]): item.get("checked", False) for item in self.sys_entries}
         self.sys_entries = []
         seen = set()
 
@@ -571,9 +463,7 @@ class ProgramAutoRunApp:
                             if uid in seen:
                                 continue
                             seen.add(uid)
-                            tag = f"[{hive_name}]"
-                            if name.startswith(PREFIX):
-                                tag = f"[{hive_name} - AutoRun]"
+                            tag = f"[{hive_name} - AutoRun]" if name.startswith(PREFIX) else f"[{hive_name}]"
                             self.sys_entries.append({
                                 "hive": hive,
                                 "hive_name": hive_name,
@@ -587,10 +477,7 @@ class ProgramAutoRunApp:
                 except (FileNotFoundError, PermissionError):
                     continue
                 except Exception as exc:
-                    messagebox.showwarning(
-                        "Peringatan",
-                        f"Gagal membaca {hive_name}\\...\\Run: {exc}",
-                    )
+                    messagebox.showwarning("Peringatan", f"Gagal membaca {hive_name}\\...\\Run: {exc}")
 
     def _update_sys_row_colors(self):
         for i, widgets in enumerate(self.sys_rows):
@@ -613,58 +500,29 @@ class ProgramAutoRunApp:
         self.sys_rows = []
 
         if not self.sys_entries:
-            tk.Label(
-                self.sys_rows_frame,
-                text="Tidak ada entri startup di HKCU maupun HKLM Run.",
-                bg="white",
-                fg="#6b7280",
-                font=("Segoe UI", 9, "italic"),
-                justify="left",
-            ).pack(anchor="w", padx=12, pady=14)
+            tk.Label(self.sys_rows_frame, text="Tidak ada entri startup di HKCU maupun HKLM Run.", bg="white", fg="#6b7280", font=("Segoe UI", 9, "italic"), justify="left").pack(anchor="w", padx=12, pady=14)
             return
 
         for idx, item in enumerate(self.sys_entries):
             is_checked = bool(item.get("checked", False))
-            is_selected = idx == self.sys_selected_index
-            row_bg = "#fee2e2" if (is_checked or is_selected) else "white"
-
+            row_bg = "#fee2e2" if (is_checked or idx == self.sys_selected_index) else "white"
             row = tk.Frame(self.sys_rows_frame, bg=row_bg, pady=5)
             row.pack(fill="x", padx=4, pady=2)
 
             var = tk.BooleanVar(value=is_checked)
             self.sys_vars.append(var)
 
-            chk = tk.Checkbutton(
-                row,
-                variable=var,
-                bg=row_bg,
-                activebackground=row_bg,
-                command=lambda i=idx, v=var: self._toggle_sys_item(i, v.get()),
-            )
+            chk = tk.Checkbutton(row, variable=var, bg=row_bg, activebackground=row_bg, command=lambda i=idx, v=var: self._toggle_sys_item(i, v.get()))
             chk.pack(side="left", padx=(6, 4))
 
             text_frame = tk.Frame(row, bg=row_bg)
             text_frame.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             lbl_color = "#1e3a8a" if item["hive_name"] == "HKLM" else "#111827"
-            lbl_name = tk.Label(
-                text_frame,
-                text=item.get("label", item["name"]),
-                bg=row_bg,
-                fg=lbl_color,
-                font=("Segoe UI", 10, "bold"),
-                anchor="w",
-            )
+            lbl_name = tk.Label(text_frame, text=item.get("label", item["name"]), bg=row_bg, fg=lbl_color, font=("Segoe UI", 10, "bold"), anchor="w")
             lbl_name.pack(fill="x")
 
-            lbl_cmd = tk.Label(
-                text_frame,
-                text=item["cmd"],
-                bg=row_bg,
-                fg="#4b5563",
-                font=("Segoe UI", 8),
-                anchor="w",
-            )
+            lbl_cmd = tk.Label(text_frame, text=item["cmd"], bg=row_bg, fg="#4b5563", font=("Segoe UI", 8), anchor="w")
             lbl_cmd.pack(fill="x")
 
             self.sys_rows.append((row, chk, text_frame, lbl_name, lbl_cmd))
@@ -692,21 +550,59 @@ class ProgramAutoRunApp:
         self._update_sys_row_colors()
 
     def on_refresh_sys(self):
-        # Sinkronisasi hapus dua arah: jika entri dihapus di Tab 2, hapus juga yang cocok di Tab 1
-        if deleted_names:
-            deleted_cmds = {
-                os.path.normcase(os.path.normpath(t["cmd"].strip().strip('"')))
-                for t in targets
-                if any(dn.endswith(t["name"]) and dn.startswith(f"[{t['hive_name']}]") for dn in deleted_names)
-            }
-            deleted_raw_names = {
-                t["name"]
-                for t in targets
-                if any(dn.endswith(t["name"]) and dn.startswith(f"[{t['hive_name']}]") for dn in deleted_names)
-            }
+        self.sys_selected_index = None
+        self._load_system_startup()
+        self._render_sys_rows()
+
+    def on_delete_checked_sys(self):
+        for i, var in enumerate(self.sys_vars):
+            self.sys_entries[i]["checked"] = bool(var.get())
+
+        targets = [item for item in self.sys_entries if item.get("checked", False)]
+        if not targets:
+            messagebox.showwarning("Belum Dicentang", "Centang minimal satu entri HKCU/HKLM yang ingin dihapus.")
+            return
+
+        daftar_nama = "\n".join(f"- [{t['hive_name']}] {t['name']}" for t in targets[:10])
+        if len(targets) > 10:
+            daftar_nama += f"\n...dan {len(targets) - 10} lainnya"
+
+        if not messagebox.askyesno("Konfirmasi Hapus Massal", f"Hapus {len(targets)} entri startup berikut dari Registry?\n\n{daftar_nama}"):
+            return
+
+        deleted_names = []
+        failed_items = []
+        deleted_targets = []
+
+        for target in targets:
+            deleted = False
+            last_err = None
+            for flag in (target.get("flag", winreg.KEY_WOW64_64KEY), winreg.KEY_WOW64_32KEY):
+                try:
+                    with winreg.OpenKey(target["hive"], target["subkey"], 0, winreg.KEY_SET_VALUE | flag) as key:
+                        winreg.DeleteValue(key, target["name"])
+                        deleted = True
+                        break
+                except PermissionError:
+                    last_err = "Butuh Run as Administrator untuk menghapus HKLM"
+                    break
+                except FileNotFoundError:
+                    continue
+                except Exception as exc:
+                    last_err = str(exc)
+            if deleted:
+                deleted_names.append(f"[{target['hive_name']}] {target['name']}")
+                deleted_targets.append(target)
+            else:
+                failed_items.append(f"[{target['hive_name']}] {target['name']} ({last_err})")
+
+        # Sinkronisasi hapus dua arah ke Tab 1
+        if deleted_targets:
+            deleted_cmds = {_norm_cmd_path(t["cmd"]) for t in deleted_targets}
+            deleted_raw_names = {t["name"] for t in deleted_targets}
             new_entries = []
             for idx, item in enumerate(self.entries):
-                item_path_norm = os.path.normcase(os.path.normpath(item["path"].strip().strip('"')))
+                item_path_norm = _norm_cmd_path(item["path"])
                 val_name = self._reg_value_name(idx, item["path"])
                 if item_path_norm in deleted_cmds or val_name in deleted_raw_names:
                     continue
@@ -725,78 +621,12 @@ class ProgramAutoRunApp:
         self._load_system_startup()
         self._render_sys_rows()
 
-    def on_delete_checked_sys(self):
-        # Sinkronkan langsung dari BooleanVar agar tidak perlu uncheck/recheck
-        for i, var in enumerate(self.sys_vars):
-            self.sys_entries[i]["checked"] = bool(var.get())
-
-        targets = [item for item in self.sys_entries if item.get("checked", False)]
-        if not targets:
-            messagebox.showwarning(
-                "Belum Dicentang",
-                "Centang minimal satu entri HKCU/HKLM yang ingin dihapus.",
-            )
-            return
-
-        daftar_nama = "\n".join(f"- [{t['hive_name']}] {t['name']}" for t in targets[:10])
-        if len(targets) > 10:
-            daftar_nama += f"\n...dan {len(targets) - 10} lainnya"
-
-        confirm = messagebox.askyesno(
-            "Konfirmasi Hapus Massal",
-            f"Hapus {len(targets)} entri startup berikut dari Registry?\n\n{daftar_nama}",
-        )
-        if not confirm:
-            return
-
-        deleted_names = []
-        failed_items = []
-
-        for target in targets:
-            deleted = False
-            last_err = None
-            for flag in (target.get("flag", winreg.KEY_WOW64_64KEY), winreg.KEY_WOW64_32KEY):
-                try:
-                    with winreg.OpenKey(
-                        target["hive"],
-                        target["subkey"],
-                        0,
-                        winreg.KEY_SET_VALUE | flag,
-                    ) as key:
-                        winreg.DeleteValue(key, target["name"])
-                        deleted = True
-                        break
-                except PermissionError:
-                    last_err = "Butuh Run as Administrator untuk menghapus HKLM"
-                    break
-                except FileNotFoundError:
-                    continue
-                except Exception as exc:
-                    last_err = str(exc)
-            if deleted:
-                deleted_names.append(f"[{target['hive_name']}] {target['name']}")
-            else:
-                failed_items.append(f"[{target['hive_name']}] {target['name']} ({last_err})")
-
-        self.sys_selected_index = None
-        self._load_system_startup()
-        self._render_sys_rows()
-
         if deleted_names and not failed_items:
-            messagebox.showinfo(
-                "Berhasil Dihapus",
-                f"{len(deleted_names)} entri berhasil dihapus dari Registry.",
-            )
+            messagebox.showinfo("Berhasil Dihapus", f"{len(deleted_names)} entri berhasil dihapus dari Registry.")
         elif deleted_names and failed_items:
-            messagebox.showwarning(
-                "Sebagian Dihapus",
-                f"Berhasil: {len(deleted_names)}\nGagal:\n" + "\n".join(failed_items),
-            )
+            messagebox.showwarning("Sebagian Dihapus", f"Berhasil: {len(deleted_names)}\nGagal:\n" + "\n".join(failed_items))
         else:
-            messagebox.showerror(
-                "Gagal Menghapus",
-                "Tidak ada entri yang berhasil dihapus:\n" + "\n".join(failed_items),
-            )
+            messagebox.showerror("Gagal Menghapus", "Tidak ada entri yang berhasil dihapus:\n" + "\n".join(failed_items))
 
 
 if __name__ == "__main__":
