@@ -1,3 +1,4 @@
+import ctypes
 import json
 import os
 import sys
@@ -5,7 +6,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import winreg
 
-RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+HKCU_RUN_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+HKLM_RUN_PATH = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
 PREFIX = "AutoRunMgr_"
 
 if getattr(sys, "frozen", False):
@@ -16,16 +18,24 @@ else:
 CONFIG_FILE = os.path.join(APP_DIR, "autorun_config.json")
 
 
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
 class ProgramAutoRunApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("PROGRAM AUTO RUN v3.2")
-        self.root.geometry("700x500")
+        admin_tag = " [ADMIN]" if is_admin() else ""
+        self.root.title(f"PROGRAM AUTO RUN v3.3{admin_tag}")
+        self.root.geometry("720x520")
         self.root.resizable(False, False)
         self.root.configure(bg="#f4f5f7")
 
         self.entries = []  # Daftar program dikelola oleh aplikasi ini (prefix AutoRunMgr_)
-        self.sys_entries = []  # Daftar entri HKCU Run (dengan status checked untuk hapus massal)
+        self.sys_entries = []  # Daftar entri HKCU & HKLM Run
         self.selected_index = None
         self.sys_selected_index = None
 
@@ -36,15 +46,27 @@ class ProgramAutoRunApp:
         self._render_sys_rows()
 
     def _build_ui(self):
-        header = tk.Label(
-            self.root,
+        header_frame = tk.Frame(self.root, bg="#f4f5f7")
+        header_frame.pack(fill="x", padx=18, pady=(12, 6))
+
+        tk.Label(
+            header_frame,
             text="PROGRAM AUTO RUN",
             font=("Segoe UI", 16, "bold"),
             bg="#f4f5f7",
             fg="#1f2937",
             anchor="w",
-        )
-        header.pack(fill="x", padx=18, pady=(12, 6))
+        ).pack(side="left")
+
+        admin_status = "Administrator" if is_admin() else "Standard User"
+        admin_color = "#15803d" if is_admin() else "#b45309"
+        tk.Label(
+            header_frame,
+            text=f"Mode: {admin_status}",
+            font=("Segoe UI", 9, "bold"),
+            bg="#f4f5f7",
+            fg=admin_color,
+        ).pack(side="right", pady=(4, 0))
 
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True, padx=18, pady=(0, 14))
@@ -73,7 +95,7 @@ class ProgramAutoRunApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        btn_frame = tk.Frame(main_frame, width=160, bg="#f4f5f7")
+        btn_frame = tk.Frame(main_frame, width=165, bg="#f4f5f7")
         btn_frame.pack(side="right", fill="y")
 
         btn_opts = {
@@ -128,15 +150,15 @@ class ProgramAutoRunApp:
             **btn_opts,
         ).pack(side="bottom", pady=(0, 8))
 
-        # ==================== TAB 2: STARTUP WINDOWS (HKCU) ====================
+        # ==================== TAB 2: STARTUP WINDOWS (HKCU + HKLM) ====================
         tab_sys = tk.Frame(self.notebook, bg="#f4f5f7")
-        self.notebook.add(tab_sys, text="  Startup Windows (HKCU)  ")
+        self.notebook.add(tab_sys, text="  Startup Windows (HKCU + HKLM)  ")
 
         sys_info = tk.Label(
             tab_sys,
             text=(
-                "Centang entri HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run yang ingin dihapus,\n"
-                "lalu klik 'Delete Checked'. Hanya hapus item yang Anda kenali."
+                "Menampilkan seluruh entri startup dari HKCU\\...\\Run dan HKLM\\...\\Run.\n"
+                "Centang yang ingin dihapus lalu klik 'Delete Checked'. (Hapus HKLM butuh Run as Administrator.)"
             ),
             font=("Segoe UI", 8),
             bg="#f4f5f7",
@@ -166,7 +188,7 @@ class ProgramAutoRunApp:
         self.sys_canvas.pack(side="left", fill="both", expand=True)
         sys_scrollbar.pack(side="right", fill="y")
 
-        sys_btn_frame = tk.Frame(sys_main, width=160, bg="#f4f5f7")
+        sys_btn_frame = tk.Frame(sys_main, width=165, bg="#f4f5f7")
         sys_btn_frame.pack(side="right", fill="y")
 
         tk.Button(
@@ -217,7 +239,7 @@ class ProgramAutoRunApp:
     def on_about(self):
         about_win = tk.Toplevel(self.root)
         about_win.title("About - PROGRAM AUTO RUN")
-        w, h = 420, 240
+        w, h = 430, 245
         about_win.resizable(False, False)
         about_win.configure(bg="#f8fafc")
         about_win.transient(self.root)
@@ -242,7 +264,7 @@ class ProgramAutoRunApp:
 
         tk.Label(
             about_win,
-            text="Versi 3.2 - Windows Auto-Start Manager",
+            text="Versi 3.3 - Windows Auto-Start Manager",
             font=("Segoe UI", 9),
             bg="#f8fafc",
             fg="#475569",
@@ -253,8 +275,8 @@ class ProgramAutoRunApp:
 
         lines = [
             "Developer : by.Anonim (12/2026) / Abang R",
-            r"Metode    : HKCU\...\CurrentVersion\Run",
-            "Fitur Baru: Checklist hapus massal HKCU",
+            r"Metode    : HKCU & HKLM \...\CurrentVersion\Run",
+            "Fitur Baru: Deteksi HKCU + HKLM & cek hak Admin",
         ]
         for line in lines:
             tk.Label(
@@ -372,7 +394,7 @@ class ProgramAutoRunApp:
         return f"{PREFIX}{idx}_{clean}"
 
     def _sync_registry(self):
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH) as key:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, HKCU_RUN_PATH) as key:
             to_delete = []
             count = winreg.QueryInfoKey(key)[1]
             for i in range(count):
@@ -435,40 +457,56 @@ class ProgramAutoRunApp:
         except Exception as exc:
             messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
 
-    # ==================== LOGIKA TAB 2 (STARTUP HKCU) ====================
+    # ==================== LOGIKA TAB 2 (STARTUP HKCU + HKLM) ====================
     def _load_system_startup(self):
-        prev_checked = {item["name"]: item.get("checked", False) for item in self.sys_entries}
+        prev_checked = {
+            (item["hive_name"], item["name"]): item.get("checked", False)
+            for item in self.sys_entries
+        }
         self.sys_entries = []
         seen = set()
-        for flag in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
-            try:
-                with winreg.OpenKey(
-                    winreg.HKEY_CURRENT_USER,
-                    RUN_KEY_PATH,
-                    0,
-                    winreg.KEY_READ | flag,
-                ) as key:
-                    count = winreg.QueryInfoKey(key)[1]
-                    for i in range(count):
-                        try:
-                            name, value, _ = winreg.EnumValue(key, i)
-                        except OSError:
-                            continue
-                        if name in seen:
-                            continue
-                        seen.add(name)
-                        label = f"{name} [AutoRun]" if name.startswith(PREFIX) else name
-                        self.sys_entries.append({
-                            "name": name,
-                            "label": label,
-                            "cmd": str(value),
-                            "flag": flag,
-                            "checked": prev_checked.get(name, False),
-                        })
-            except FileNotFoundError:
-                continue
-            except Exception as exc:
-                messagebox.showwarning("Peringatan", f"Gagal membaca Startup HKCU: {exc}")
+
+        sources = [
+            (winreg.HKEY_CURRENT_USER, "HKCU", HKCU_RUN_PATH),
+            (winreg.HKEY_LOCAL_MACHINE, "HKLM", HKLM_RUN_PATH),
+        ]
+
+        for hive, hive_name, subkey in sources:
+            for flag in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+                try:
+                    with winreg.OpenKey(hive, subkey, 0, winreg.KEY_READ | flag) as key:
+                        count = winreg.QueryInfoKey(key)[1]
+                        for i in range(count):
+                            try:
+                                name, value, _ = winreg.EnumValue(key, i)
+                            except OSError:
+                                continue
+                            uid = (hive_name, name)
+                            if uid in seen:
+                                continue
+                            seen.add(uid)
+                            tag = f"[{hive_name}]"
+                            if name.startswith(PREFIX):
+                                tag = f"[{hive_name} - AutoRun]"
+                            self.sys_entries.append({
+                                "hive": hive,
+                                "hive_name": hive_name,
+                                "subkey": subkey,
+                                "name": name,
+                                "label": f"{name}  {tag}",
+                                "cmd": str(value),
+                                "flag": flag,
+                                "checked": prev_checked.get(uid, False),
+                            })
+                except FileNotFoundError:
+                    continue
+                except PermissionError:
+                    continue
+                except Exception as exc:
+                    messagebox.showwarning(
+                        "Peringatan",
+                        f"Gagal membaca {hive_name}\\...\\Run: {exc}",
+                    )
 
     def _render_sys_rows(self):
         for widget in self.sys_rows_frame.winfo_children():
@@ -477,7 +515,7 @@ class ProgramAutoRunApp:
         if not self.sys_entries:
             tk.Label(
                 self.sys_rows_frame,
-                text="Tidak ada entri di HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.",
+                text="Tidak ada entri startup di HKCU maupun HKLM Run.",
                 bg="white",
                 fg="#6b7280",
                 font=("Segoe UI", 9, "italic"),
@@ -506,11 +544,12 @@ class ProgramAutoRunApp:
             text_frame = tk.Frame(row, bg=row_bg)
             text_frame.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
+            lbl_color = "#1e3a8a" if item["hive_name"] == "HKLM" else "#111827"
             lbl_name = tk.Label(
                 text_frame,
                 text=item.get("label", item["name"]),
                 bg=row_bg,
-                fg="#111827",
+                fg=lbl_color,
                 font=("Segoe UI", 10, "bold"),
                 anchor="w",
             )
@@ -555,16 +594,19 @@ class ProgramAutoRunApp:
     def on_delete_checked_sys(self):
         targets = [item for item in self.sys_entries if item.get("checked", False)]
         if not targets:
-            messagebox.showwarning("Belum Dicentang", "Centang minimal satu entri HKCU yang ingin dihapus.")
+            messagebox.showwarning(
+                "Belum Dicentang",
+                "Centang minimal satu entri HKCU/HKLM yang ingin dihapus.",
+            )
             return
 
-        daftar_nama = "\n".join(f"- {t['name']}" for t in targets[:10])
+        daftar_nama = "\n".join(f"- [{t['hive_name']}] {t['name']}" for t in targets[:10])
         if len(targets) > 10:
             daftar_nama += f"\n...dan {len(targets) - 10} lainnya"
 
         confirm = messagebox.askyesno(
             "Konfirmasi Hapus Massal",
-            f"Hapus {len(targets)} entri startup berikut dari HKCU\\Run?\n\n{daftar_nama}",
+            f"Hapus {len(targets)} entri startup berikut dari Registry?\n\n{daftar_nama}",
         )
         if not confirm:
             return
@@ -578,22 +620,25 @@ class ProgramAutoRunApp:
             for flag in (target.get("flag", winreg.KEY_WOW64_64KEY), winreg.KEY_WOW64_32KEY):
                 try:
                     with winreg.OpenKey(
-                        winreg.HKEY_CURRENT_USER,
-                        RUN_KEY_PATH,
+                        target["hive"],
+                        target["subkey"],
                         0,
                         winreg.KEY_SET_VALUE | flag,
                     ) as key:
                         winreg.DeleteValue(key, target["name"])
                         deleted = True
                         break
+                except PermissionError:
+                    last_err = "Butuh Run as Administrator untuk menghapus HKLM"
+                    break
                 except FileNotFoundError:
                     continue
                 except Exception as exc:
-                    last_err = exc
+                    last_err = str(exc)
             if deleted:
-                deleted_names.append(target["name"])
+                deleted_names.append(f"[{target['hive_name']}] {target['name']}")
             else:
-                failed_items.append(f"{target['name']} ({last_err})")
+                failed_items.append(f"[{target['hive_name']}] {target['name']} ({last_err})")
 
         self.sys_selected_index = None
         self._load_system_startup()
@@ -602,7 +647,7 @@ class ProgramAutoRunApp:
         if deleted_names and not failed_items:
             messagebox.showinfo(
                 "Berhasil Dihapus",
-                f"{len(deleted_names)} entri berhasil dihapus dari HKCU\\Run.",
+                f"{len(deleted_names)} entri berhasil dihapus dari Registry.",
             )
         elif deleted_names and failed_items:
             messagebox.showwarning(

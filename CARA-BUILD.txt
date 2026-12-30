@@ -1,7 +1,8 @@
-PROGRAM AUTO RUN (Paket Build EXE - v3.2 Clean)
+PROGRAM AUTO RUN (Paket Build EXE - v3.3 Clean)
 ===============================================
 
-Paket bersih (tanpa __pycache__) untuk build GitHub Actions / PyInstaller:
-- program_auto_run.py: Tab Daftar Auto Run + Tab Startup Windows (HKCU) dengan checklist, Select All, Delete Checked.
-- .github/workflows/build.yml: Workflow otomatis build ProgramAutoRun.exe.
-- build_local.bat: Build lokal di Windows.
+Pembaruan v3.3:
+- Tab kedua kini menampilkan startup dari HKCU dan HKLM (SecurityHealth, IgfxTray, HotKeysCmds, Persistence, dll. akan terdeteksi).
+- Menambahkan indikator mode "Administrator" / "Standard User" di pojok kanan atas.
+- Menangkap PermissionError saat mencoba menghapus entri HKLM tanpa hak Administrator.
+- Tetap dilengkapi checklist hapus massal, tombol Select All, Delete Checked, About di atas Close, dan posisi About di tengah.
