@@ -135,8 +135,10 @@ class ProgramAutoRunApp:
 
         sys_info = tk.Label(
             tab_sys,
-            text="Daftar entri bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
-Hanya hapus program yang Anda kenali agar tidak mengganggu sistem.",
+            text=(
+                "Daftar entri bawaan di HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.\n"
+                "Hanya hapus program yang Anda kenali agar tidak mengganggu sistem."
+            ),
             font=("Segoe UI", 8),
             bg="#f4f5f7",
             fg="#4b5563",
@@ -295,8 +297,7 @@ Hanya hapus program yang Anda kenali agar tidak mengganggu sistem.",
         if not self.entries:
             tk.Label(
                 self.rows_frame,
-                text="Belum ada program.
-Klik '+ Add' untuk memilih file.",
+                text="Belum ada program.\nKlik '+ Add' untuk memilih file.",
                 bg="white",
                 fg="#6b7280",
                 font=("Segoe UI", 9, "italic"),
@@ -500,9 +501,7 @@ Klik '+ Add' untuk memilih file.",
         target = self.sys_entries[self.sys_selected_index]
         confirm = messagebox.askyesno(
             "Konfirmasi Hapus",
-            f"Hapus entri startup '{target['name']}' dari HKCU\Run?
-
-Perintah: {target['cmd']}",
+            f"Hapus entri startup '{target['name']}' dari HKCU\\Run?\n\nPerintah: {target['cmd']}",
         )
         if not confirm:
             return

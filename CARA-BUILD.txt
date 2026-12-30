@@ -1,9 +1,12 @@
-PROGRAM AUTO RUN (Paket Build EXE - v3.0)
-=========================================
+PROGRAM AUTO RUN (Paket Build EXE - v3.0 Fixed)
+===============================================
 
-Pembaruan v3.0:
-- Tab baru "Startup Windows (HKCU)" untuk melihat, me-refresh, dan menghapus entri startup bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run (di luar daftar aplikasi ini) dengan konfirmasi hapus.
-- Tetap mempertahankan perbaikan v2.1: klik checkbox otomatis menyorot baris, tombol About di atas Close, posisi About tepat di tengah jendela utama.
+Perbaikan di paket ini:
+- Memperbaiki SyntaxError pada string baris 138 (text label tab Startup Windows HKCU) serta semua string newline (
+) agar lolos kompilasi PyInstaller di GitHub Actions.
+- Tab "Startup Windows (HKCU)" untuk melihat, me-refresh, dan menghapus entri startup bawaan di HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
+- Klik checkbox di tab Daftar Auto Run otomatis menyorot baris sehingga bisa langsung dihapus.
+- Tombol About tepat di atas Close dan jendela About muncul tepat di tengah jendela utama.
 
 Cara Build EXE via GitHub Actions:
 1. Upload seluruh isi folder ini ke repository GitHub (timpa file lama, pastikan .github/workflows/build.yml ikut ter-upload).
