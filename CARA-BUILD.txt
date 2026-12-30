@@ -1,0 +1,10 @@
+PROGRAM AUTO RUN (Paket Build EXE - v1.0)
+=========================================
+
+Pembaruan:
+- Tombol "About" ditambahkan di atas tombol "Close" (menampilkan info developer: by.Anonim 12/2026 / Abang R).
+
+Cara Build EXE via GitHub Actions:
+1. Upload seluruh isi folder ini ke repository GitHub.
+2. Buka tab Actions -> Build ProgramAutoRun EXE -> tunggu selesai.
+3. Download artifact "ProgramAutoRun-Windows-EXE" untuk mendapatkan ProgramAutoRun.exe.

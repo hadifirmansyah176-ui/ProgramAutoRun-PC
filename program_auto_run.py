@@ -1,0 +1,331 @@
+import json
+import os
+import sys
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+import winreg
+
+RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
+PREFIX = "AutoRunMgr_"
+
+if getattr(sys, "frozen", False):
+    APP_DIR = os.path.dirname(sys.executable)
+else:
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+CONFIG_FILE = os.path.join(APP_DIR, "autorun_config.json")
+
+
+class ProgramAutoRunApp:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("PROGRAM AUTO RUN")
+        self.root.geometry("640x440")
+        self.root.resizable(False, False)
+        self.root.configure(bg="#f4f5f7")
+
+        self.entries = []  # list of dict: {"name": str, "path": str, "enabled": bool}
+        self.selected_index = None
+
+        self._build_ui()
+        self._load_config()
+        self._render_rows()
+
+    def _build_ui(self):
+        header = tk.Label(
+            self.root,
+            text="PROGRAM AUTO RUN",
+            font=("Segoe UI", 16, "bold"),
+            bg="#f4f5f7",
+            fg="#1f2937",
+            anchor="w",
+        )
+        header.pack(fill="x", padx=18, pady=(14, 10))
+
+        main_frame = tk.Frame(self.root, bg="#f4f5f7")
+        main_frame.pack(fill="both", expand=True, padx=18, pady=(0, 16))
+
+        # Area kiri: checkbox + daftar program
+        list_container = tk.Frame(main_frame, bd=1, relief="sunken", bg="white")
+        list_container.pack(side="left", fill="both", expand=True, padx=(0, 16))
+
+        self.canvas = tk.Canvas(list_container, bg="white", highlightthickness=0)
+        scrollbar = ttk.Scrollbar(list_container, orient="vertical", command=self.canvas.yview)
+        self.rows_frame = tk.Frame(self.canvas, bg="white")
+
+        self.rows_frame.bind(
+            "<Configure>",
+            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
+        )
+        self.canvas.create_window((0, 0), window=self.rows_frame, anchor="nw")
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+
+        self.canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # Area kanan: Add, Apply, Delete, About, Close
+        btn_frame = tk.Frame(main_frame, width=155, bg="#f4f5f7")
+        btn_frame.pack(side="right", fill="y")
+
+        btn_opts = {
+            "width": 17,
+            "height": 2,
+            "font": ("Segoe UI", 10, "bold"),
+            "cursor": "hand2",
+        }
+
+        tk.Button(
+            btn_frame,
+            text="+ Add",
+            bg="#ffe4e6",
+            activebackground="#fecdd3",
+            command=self.on_add,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            btn_frame,
+            text="Apply",
+            bg="#fef3c7",
+            activebackground="#fde68a",
+            command=self.on_apply,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            btn_frame,
+            text="Delete",
+            bg="#fee2e2",
+            activebackground="#fecaca",
+            command=self.on_delete,
+            **btn_opts,
+        ).pack(pady=(0, 10))
+
+        tk.Button(
+            btn_frame,
+            text="About",
+            bg="#dbeafe",
+            activebackground="#bfdbfe",
+            command=self.on_about,
+            **btn_opts,
+        ).pack(side="bottom", pady=(8, 0))
+
+        tk.Button(
+            btn_frame,
+            text="Close",
+            bg="#e5e7eb",
+            activebackground="#d1d5db",
+            command=self.root.destroy,
+            **btn_opts,
+        ).pack(side="bottom", pady=(0, 0))
+
+    def on_about(self):
+        about_win = tk.Toplevel(self.root)
+        about_win.title("About - PROGRAM AUTO RUN")
+        about_win.geometry("410x230")
+        about_win.resizable(False, False)
+        about_win.configure(bg="#f8fafc")
+        about_win.transient(self.root)
+        about_win.grab_set()
+
+        tk.Label(
+            about_win,
+            text="PROGRAM AUTO RUN",
+            font=("Segoe UI", 14, "bold"),
+            bg="#f8fafc",
+            fg="#0f172a",
+        ).pack(pady=(16, 4))
+
+        tk.Label(
+            about_win,
+            text="Versi 1.0 - Windows Auto-Start Manager",
+            font=("Segoe UI", 9),
+            bg="#f8fafc",
+            fg="#475569",
+        ).pack()
+
+        info_box = tk.Frame(about_win, bg="white", bd=1, relief="solid")
+        info_box.pack(fill="x", padx=20, pady=12)
+
+        lines = [
+            "Developer : by.Anonim (12/2026) / Abang R",
+            "Metode    : HKCU\...\CurrentVersion\Run",
+            "Catatan   : Program tercentang jalan saat login",
+        ]
+        for line in lines:
+            tk.Label(
+                info_box,
+                text=line,
+                font=("Segoe UI", 9),
+                bg="white",
+                fg="#1e293b",
+                anchor="w",
+            ).pack(fill="x", padx=10, pady=3)
+
+        tk.Button(
+            about_win,
+            text="Tutup",
+            width=12,
+            font=("Segoe UI", 9, "bold"),
+            command=about_win.destroy,
+        ).pack(pady=(0, 10))
+
+    def _load_config(self):
+        if not os.path.exists(CONFIG_FILE):
+            return
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                self.entries = [
+                    {
+                        "name": str(item.get("name", "")),
+                        "path": str(item.get("path", "")),
+                        "enabled": bool(item.get("enabled", True)),
+                    }
+                    for item in data
+                    if item.get("path")
+                ]
+        except Exception as exc:
+            messagebox.showwarning("Peringatan", f"Gagal memuat konfigurasi: {exc}")
+
+    def _save_config(self):
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.entries, f, indent=2, ensure_ascii=False)
+
+    def _render_rows(self):
+        for widget in self.rows_frame.winfo_children():
+            widget.destroy()
+
+        if not self.entries:
+            tk.Label(
+                self.rows_frame,
+                text="Belum ada program.\nKlik '+ Add' untuk memilih file.",
+                bg="white",
+                fg="#6b7280",
+                font=("Segoe UI", 9, "italic"),
+                justify="left",
+            ).pack(anchor="w", padx=12, pady=14)
+            return
+
+        for idx, item in enumerate(self.entries):
+            is_selected = idx == self.selected_index
+            row_bg = "#dbeafe" if is_selected else "white"
+
+            row = tk.Frame(self.rows_frame, bg=row_bg, pady=5)
+            row.pack(fill="x", padx=4, pady=2)
+
+            var = tk.BooleanVar(value=item["enabled"])
+            chk = tk.Checkbutton(
+                row,
+                variable=var,
+                bg=row_bg,
+                activebackground=row_bg,
+                command=lambda i=idx, v=var: self._toggle_item(i, v.get()),
+            )
+            chk.pack(side="left", padx=(6, 4))
+
+            title = item["name"] or os.path.basename(item["path"])
+            text_frame = tk.Frame(row, bg=row_bg)
+            text_frame.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+            lbl_name = tk.Label(
+                text_frame,
+                text=title,
+                bg=row_bg,
+                fg="#111827",
+                font=("Segoe UI", 10, "bold"),
+                anchor="w",
+            )
+            lbl_name.pack(fill="x")
+
+            lbl_path = tk.Label(
+                text_frame,
+                text=item["path"],
+                bg=row_bg,
+                fg="#4b5563",
+                font=("Segoe UI", 8),
+                anchor="w",
+            )
+            lbl_path.pack(fill="x")
+
+            for w in (row, text_frame, lbl_name, lbl_path):
+                w.bind("<Button-1>", lambda e, i=idx: self._select_row(i))
+
+    def _select_row(self, idx: int):
+        self.selected_index = idx
+        self._render_rows()
+
+    def _toggle_item(self, idx: int, enabled: bool):
+        self.entries[idx]["enabled"] = enabled
+
+    def _reg_value_name(self, idx: int, path: str) -> str:
+        base = os.path.splitext(os.path.basename(path))[0]
+        clean = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in base)
+        return f"{PREFIX}{idx}_{clean}"
+
+    def _sync_registry(self):
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY_PATH) as key:
+            to_delete = []
+            count = winreg.QueryInfoKey(key)[1]
+            for i in range(count):
+                name, _, _ = winreg.EnumValue(key, i)
+                if name.startswith(PREFIX):
+                    to_delete.append(name)
+            for name in to_delete:
+                winreg.DeleteValue(key, name)
+
+            for idx, item in enumerate(self.entries):
+                if item["enabled"] and os.path.exists(item["path"]):
+                    val_name = self._reg_value_name(idx, item["path"])
+                    command = f'"{item["path"]}"'
+                    winreg.SetValueEx(key, val_name, 0, winreg.REG_SZ, command)
+
+    def on_add(self):
+        file_path = filedialog.askopenfilename(
+            title="Pilih Program",
+            filetypes=[
+                ("Executable / Script / Shortcut", "*.exe;*.bat;*.cmd;*.lnk"),
+                ("Semua File", "*.*"),
+            ],
+        )
+        if not file_path:
+            return
+
+        norm_path = os.path.normpath(file_path)
+        name = os.path.splitext(os.path.basename(norm_path))[0]
+        self.entries.append({"name": name, "path": norm_path, "enabled": True})
+        self.selected_index = len(self.entries) - 1
+        self._render_rows()
+
+    def on_apply(self):
+        try:
+            self._save_config()
+            self._sync_registry()
+            messagebox.showinfo(
+                "Berhasil",
+                "Daftar disimpan. Program yang dicentang akan otomatis berjalan saat reboot.",
+            )
+        except Exception as exc:
+            messagebox.showerror("Error", f"Gagal menerapkan auto-run: {exc}")
+
+    def on_delete(self):
+        if self.selected_index is None or not (0 <= self.selected_index < len(self.entries)):
+            messagebox.showwarning("Pilih Item", "Klik salah satu program di daftar terlebih dahulu.")
+            return
+
+        removed = self.entries.pop(self.selected_index)
+        self.selected_index = None
+        try:
+            self._save_config()
+            self._sync_registry()
+            self._render_rows()
+            messagebox.showinfo("Dihapus", f"'{removed['name']}' dihapus dari daftar dan auto-run.")
+        except Exception as exc:
+            messagebox.showerror("Error", f"Gagal menghapus dari Registry: {exc}")
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ProgramAutoRunApp(root)
+    root.mainloop()
