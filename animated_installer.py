@@ -4,12 +4,18 @@ import subprocess
 import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
-import winreg
+import ctypes
 
 APP_NAME = "PROGRAM AUTO RUN"
 APP_VERSION = "v3.4"
 EXE_NAME = "ProgramAutoRun.exe"
-DEFAULT_INSTALL_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Programs", "ProgramAutoRun")
+DEFAULT_INSTALL_DIR = r"C:\Program Files (x86)\ProgramAutoRun"
+
+def is_admin() -> bool:
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
 
 def resource_path(rel_path: str) -> str:
     if hasattr(sys, "_MEIPASS"):
@@ -36,13 +42,11 @@ class AnimatedInstallerApp:
         self._animate_header()
 
     def _build_ui(self):
-        # Animated Canvas Header
         self.canvas = tk.Canvas(self.root, width=560, height=130, bg="#0f172a", highlightthickness=0)
         self.canvas.pack(fill="x")
         self.canvas.create_text(130, 50, text=APP_NAME, fill="#f8fafc", font=("Segoe UI", 20, "bold"), anchor="w")
         self.canvas.create_text(130, 82, text=f"Versi {APP_VERSION} • Animated Setup Wizard", fill="#7dd3fc", font=("Segoe UI", 10), anchor="w")
 
-        # Main Card
         self.card = tk.Frame(self.root, bg="#1e293b", bd=0)
         self.card.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
@@ -65,7 +69,6 @@ class AnimatedInstallerApp:
         tk.Checkbutton(self.card, text="Buat shortcut di Desktop", variable=self.create_desktop_shortcut, **chk_opts).pack(anchor="w", padx=20)
         tk.Checkbutton(self.card, text="Jalankan aplikasi setelah selesai instalasi", variable=self.launch_after, **chk_opts).pack(anchor="w", padx=20, pady=(2, 10))
 
-        # Animated Progress Bar Canvas
         self.prog_canvas = tk.Canvas(self.card, width=472, height=16, bg="#0f172a", highlightthickness=0)
         self.prog_canvas.pack(padx=20, pady=(4, 12))
         self.prog_rect = self.prog_canvas.create_rectangle(0, 0, 0, 16, fill="#38bdf8", width=0)
@@ -109,7 +112,6 @@ class AnimatedInstallerApp:
             start=self.anim_angle, extent=100,
             outline="#38bdf8", width=5, style="arc", tags="anim"
         )
-        # Inner play triangle
         self.canvas.create_polygon(cx - 10, cy - 14, cx - 10, cy + 14, cx + 14, cy, fill="#ffffff", tags="anim")
         self.anim_angle = (self.anim_angle + 8) % 360
         self.root.after(30, self._animate_header)
@@ -128,6 +130,14 @@ class AnimatedInstallerApp:
                 if os.path.exists(exe_path):
                     subprocess.Popen([exe_path], cwd=self.install_dir.get())
             self.root.destroy()
+            return
+
+        if not is_admin() and "program files" in self.install_dir.get().lower():
+            messagebox.showwarning(
+                "Butuh Akses Administrator",
+                "Instalasi ke C:\\Program Files (x86) memerlukan hak Administrator.\n\n"
+                "Silakan klik kanan file setup ini lalu pilih 'Run as administrator'.",
+            )
             return
 
         self.installing = True

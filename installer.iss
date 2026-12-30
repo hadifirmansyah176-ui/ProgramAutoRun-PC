@@ -9,7 +9,7 @@ AppId={{8A5C1F2B-3D4E-4F6A-9B0C-1234567890AB}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\ProgramAutoRun
+DefaultDirName={commonpf32}\ProgramAutoRun
 DefaultGroupName={#MyAppName}
 OutputDir=installer_out
 OutputBaseFilename=ProgramAutoRun-Setup-v3.4
@@ -19,8 +19,7 @@ WizardSmallImageFile=assets\wizard_small.bmp
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
